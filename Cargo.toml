@@ -9,3 +9,17 @@ keywords = ["bit", "bitstream", "no-std"]
 categories = ["no-std"]
 
 [dependencies]
+anysize = "0.2.1"
+
+[dependencies.bounded-integer]
+version = "0.6.2"
+
+[dependencies.futures-core]
+version = "0.3.34"
+default-features = false
+features = []
+
+[dependencies.futures-sink]
+version = "0.3.34"
+default-features = false
+features = []
