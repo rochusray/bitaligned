@@ -9,7 +9,11 @@ keywords = ["bit", "bitstream", "no-std"]
 categories = ["no-std"]
 
 [dependencies]
-anysize = "0.2.1"
+
+[dependencies.anysize]
+version = "0.2.1"
+default-features = false
+features = ["bits", "bytes", "u8", "u16", "u32", "usize"]
 
 [dependencies.bounded-integer]
 version = "0.6.2"
