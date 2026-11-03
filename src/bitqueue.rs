@@ -57,6 +57,7 @@ pub trait BitQueue {
     fn rotate_bits(&mut self, amount: BitsU16);
 
     // Read / Write
+    /// Safety: Might result in undefined behavior, if you try to push n > empty_len
     unsafe fn push<T>(&mut self, bits: T, n: BitsU16);
     fn try_push<T>(&mut self, bits: &T, n: BitsU16) -> bool {
         if self.empty_len() >= n.as_u32() {
@@ -68,6 +69,7 @@ pub trait BitQueue {
             false
         }
     }
+    /// Safety: Might result in undefined behavior, if you try to push BUFFER_ALIGN > empty_len
     unsafe fn push_aligned<T>(&mut self, bits: T) {
         unsafe {
             self.push(bits, Self::BUFFER_ALIGN.get().into());
@@ -83,6 +85,7 @@ pub trait BitQueue {
             false
         }
     }
+    /// Safety: Might result in undefined behavior, if you try to pull n > len
     unsafe fn pull<T>(&mut self, n: BitsU16) -> T;
     fn try_pull<T>(&mut self, n: BitsU16) -> Option<T> {
         if self.len() >= n.as_u32() {
@@ -91,6 +94,7 @@ pub trait BitQueue {
             None
         }
     }
+    /// Safety: Might result in undefined behavior, if you try to pull BUFFER_ALIGN > empty_len
     unsafe fn pull_aligned<T>(&mut self) -> T {
         unsafe { self.pull(Self::BUFFER_ALIGN.get().into()) }
     }
@@ -101,10 +105,22 @@ pub trait BitQueue {
             None
         }
     }
+    /// Safety: Might return uninitialized bits, if you try to seek n > len
     unsafe fn seek<T>(&mut self, n: BitsU16) -> T;
     fn try_seek<T>(&mut self, n: BitsU16) -> Option<T> {
-        if self.len() >= BitsU32::new(Self::BUFFER_ALIGN.get() as u32) {
+        if self.len() >= n.as_u32() {
             Some(unsafe { self.seek(n) })
+        } else {
+            None
+        }
+    }
+    /// Safety: Might return uninitialized bits, if you try to seek BUFFER_ALIGN > len
+    unsafe fn seek_aligned<T>(&mut self) -> T {
+        unsafe { self.seek(Self::BUFFER_ALIGN.get().into()) }
+    }
+    fn try_seek_aligned<T>(&mut self) -> Option<T> {
+        if self.len() >= BitsU32::new(Self::BUFFER_ALIGN.get() as u32) {
+            Some(unsafe { self.seek_aligned() })
         } else {
             None
         }
