@@ -11,7 +11,7 @@ pub trait BitQueueHead<Queue: BitQueue + ?Sized>: Into<u32> {
     fn add(self, rhs: Self) -> Self;
 
     #[must_use]
-    fn is_n_aligned(self, log2_n: u8) -> bool {}
+    fn is_n_aligned(self, log2_n: u8) -> bool;
     #[must_use]
     #[inline]
     fn is_4_aligned(self) -> bool {
@@ -131,37 +131,10 @@ pub trait BitQueue {
         }
     }
     /// Safety: Might result in undefined behavior, if you try to push BUFFER_ALIGN > empty_len
-    unsafe fn push_aligned<T>(&mut self, bits: T) {
-        unsafe {
-            self.push(bits, Self::BUFFER_ALIGN.get().into());
-        }
-    }
-    fn try_push_aligned<T>(&mut self, bits: &T) -> bool {
-        if self.empty_len() >= BitsU32::new(Self::BUFFER_ALIGN.get() as u32) {
-            unsafe {
-                self.push_aligned(bits);
-            }
-            true
-        } else {
-            false
-        }
-    }
-    /// Safety: Might result in undefined behavior, if you try to pull n > len
     unsafe fn pull<T>(&mut self, n: BitsU16) -> T;
     fn try_pull<T>(&mut self, n: BitsU16) -> Option<T> {
         if self.len() >= n.as_u32() {
             Some(unsafe { self.pull(n) })
-        } else {
-            None
-        }
-    }
-    /// Safety: Might result in undefined behavior, if you try to pull BUFFER_ALIGN > empty_len
-    unsafe fn pull_aligned<T>(&mut self) -> T {
-        unsafe { self.pull(Self::BUFFER_ALIGN.get().into()) }
-    }
-    fn try_pull_aligned<T>(&mut self) -> Option<T> {
-        if self.len() >= BitsU32::new(Self::BUFFER_ALIGN.get() as u32) {
-            Some(unsafe { self.pull_aligned() })
         } else {
             None
         }
@@ -171,17 +144,6 @@ pub trait BitQueue {
     fn try_seek<T>(&mut self, n: BitsU16) -> Option<T> {
         if self.len() >= n.as_u32() {
             Some(unsafe { self.seek(n) })
-        } else {
-            None
-        }
-    }
-    /// Safety: Might return uninitialized bits, if you try to seek BUFFER_ALIGN > len
-    unsafe fn seek_aligned<T>(&mut self) -> T {
-        unsafe { self.seek(Self::BUFFER_ALIGN.get().into()) }
-    }
-    fn try_seek_aligned<T>(&mut self) -> Option<T> {
-        if self.len() >= BitsU32::new(Self::BUFFER_ALIGN.get() as u32) {
-            Some(unsafe { self.seek_aligned() })
         } else {
             None
         }
