@@ -1,14 +1,14 @@
 use anysize::{BitsU8, BitsU16, BitsU32};
-use bounded_integer::{BoundedU8, BoundedU16, BoundedUsize};
+use bounded_integer::{BoundedU8, BoundedU16, BoundedU32};
 
-pub trait BitQueueHead<Queue: BitQueue + ?Sized>: Into<u32> {
+pub trait BitQueueHead<Queue: BitQueue + ?Sized>: Copy + Into<BitsU32> {
     #[must_use]
     fn get_aligned(self) -> Self;
     #[must_use]
-    fn get_bit(self) -> Self;
+    fn get_subaligned(self) -> Self;
 
     #[must_use]
-    fn add(self, rhs: Self) -> Self;
+    fn move_head(self, amount: impl Into<u16> + Into<u32>) -> Self;
 
     #[must_use]
     fn is_n_aligned(self, log2_n: u8) -> bool;
@@ -69,16 +69,16 @@ pub trait BitQueueHead<Queue: BitQueue + ?Sized>: Into<u32> {
     }
 }
 
-pub trait BitQueue {
+pub trait BitQueue: Clone {
     type Head: BitQueueHead<Self>;
 
-    const BUFFER_SIZE_LOG2: BoundedU8<2, 16>;
-    const BUFFER_SIZE: BoundedUsize<{ 1 << 2 }, { 1 << 16 }> =
-        unsafe { BoundedUsize::new_unchecked(1 << Self::BUFFER_SIZE_LOG2.get()) };
+    const SIZE_LOG2: BoundedU8<2, 16>;
+    const SIZE: BoundedU32<{ 1 << 2 }, { 1 << 16 }> =
+        unsafe { BoundedU32::new_unchecked(1 << Self::SIZE_LOG2.get()) };
 
-    const BUFFER_ALIGN_LOG2: BoundedU8<0, 12>;
-    const BUFFER_ALIGN: BoundedU16<1, { 1 << 12 }> =
-        unsafe { BoundedU16::new_unchecked(1 << Self::BUFFER_ALIGN_LOG2.get()) };
+    const ALIGN_LOG2: BoundedU8<0, 12>;
+    const ALIGN: BoundedU16<1, { 1 << 12 }> =
+        unsafe { BoundedU16::new_unchecked(1 << Self::ALIGN_LOG2.get()) };
 
     // Align
     fn align_push(&mut self, align_log2: BitsU8);
@@ -88,37 +88,68 @@ pub trait BitQueue {
     #[must_use]
     fn pull_head(&self) -> Self::Head;
     #[must_use]
+    fn pull_head_mut(&mut self) -> &mut Self::Head;
+    #[must_use]
     fn push_head(&self) -> Self::Head;
+    #[must_use]
+    fn push_head_mut(&mut self) -> &mut Self::Head;
 
     // Get Lengths
     #[must_use]
     fn len(&self) -> BitsU32 {
         self.push_head()
             .into()
-            .wrapping_sub(self.pull_head().into())
+            .get()
+            .wrapping_sub(self.pull_head().into().get())
             .into()
     }
     #[must_use]
     fn empty_len(&self) -> BitsU32 {
         self.pull_head()
             .into()
-            .wrapping_sub(self.push_head().into())
+            .get()
+            .wrapping_sub(self.push_head().into().get())
             .into()
     }
 
-    // Move Head
-    fn move_pull_head(&mut self, amount: BitsU32);
-    fn move_push_head(&mut self, amount: BitsU32);
-    fn move_heads(&mut self, amount: BitsU32) {
-        self.move_pull_head(amount);
-        self.move_push_head(amount);
+    // Move
+    /// Safety: May result in undefined behavior, if amount > empty_len
+    unsafe fn move_push_head(&mut self, amount: impl Into<u16> + Into<u32>) {
+        let head = self.push_head_mut();
+        *head = head.move_head(amount);
+    }
+    /// Safety: May result in undefined behavior, if amount > len
+    unsafe fn move_pull_head(&mut self, amount: impl Into<u16> + Into<u32>) {
+        let head = self.pull_head_mut();
+        *head = head.move_head(amount);
+    }
+    fn move_heads(&mut self, amount: impl Into<u16> + Into<u32> + Copy) {
+        // Safety: Heads can't overtake each other, since there moved the same amount
+        unsafe {
+            self.move_push_head(amount);
+            self.move_pull_head(amount);
+        }
     }
 
-    // Rotate Bits
-    fn rotate_bits(&mut self, amount: BitsU16);
+    // Safety: May result in undefined behavior, if amount >= LANE_SIZE
+    unsafe fn move_bits(&mut self, amount: BitsU16);
+    // Safety: May result in undefined behavior, if amount >= LANE_SIZE
+    unsafe fn move_bits_with_heads(&mut self, amount: BitsU16) {
+        unsafe {
+            self.move_bits(amount);
+        }
+        self.move_heads(amount.get());
+    }
+    // Safety: May result in undefined behavior, if amount >= SIZE / ALIGN
+    unsafe fn move_bits_aligned(&mut self, amount: u16);
+    // Safety: May result in undefined behavior, if amount >= SIZE / ALIGN
+    unsafe fn move_bits_aligned_with_heads(&mut self, amount: u16) {
+        unsafe { self.move_bits_aligned(amount) }
+        self.move_heads(amount * const { (Self::SIZE.get() / Self::ALIGN.get() as u32) as u16 })
+    }
 
     // Read / Write
-    /// Safety: Might result in undefined behavior, if you try to push n > empty_len
+    /// Safety: May result in undefined behavior, if you try to push n > empty_len
     unsafe fn push<T>(&mut self, bits: T, n: BitsU16);
     fn try_push<T>(&mut self, bits: &T, n: BitsU16) -> bool {
         if self.empty_len() >= n.as_u32() {
@@ -130,7 +161,7 @@ pub trait BitQueue {
             false
         }
     }
-    /// Safety: Might result in undefined behavior, if you try to push BUFFER_ALIGN > empty_len
+    /// Safety: May result in undefined behavior, if you try to pull n > len
     unsafe fn pull<T>(&mut self, n: BitsU16) -> T;
     fn try_pull<T>(&mut self, n: BitsU16) -> Option<T> {
         if self.len() >= n.as_u32() {
@@ -139,13 +170,30 @@ pub trait BitQueue {
             None
         }
     }
-    /// Safety: Might return uninitialized bits, if you try to seek n > len
+    /// Safety: May return uninitialized bits, if you try to seek n > len
     unsafe fn seek<T>(&mut self, n: BitsU16) -> T;
     fn try_seek<T>(&mut self, n: BitsU16) -> Option<T> {
         if self.len() >= n.as_u32() {
             Some(unsafe { self.seek(n) })
         } else {
             None
+        }
+    }
+    /// Safety: May return uninitialized bits, if you try to skip n > len
+    unsafe fn skip(&mut self, n: BitsU16) {
+        let mut n = n;
+        while n >= BitsU16::of::<usize>() {
+            _ = unsafe { self.pull::<usize>(BitsU16::of::<usize>()) };
+            n -= BitsU16::of::<usize>();
+        }
+        _ = unsafe { self.pull::<usize>(n) };
+    }
+    fn try_skip(&mut self, n: BitsU16) -> bool {
+        if self.len() >= n.as_u32() {
+            unsafe { self.skip(n) };
+            true
+        } else {
+            false
         }
     }
 
@@ -162,4 +210,34 @@ pub trait BitQueue {
     /// Perform an in-place aes-256 decryption, using the given key.
     /// Safety: Pull head must be 128-aligned
     unsafe fn decrypt_aes_256(&mut self, key: [u128; 2]);
+
+    // Cryptography
+    // Done: AES
+    // Todo: Asymetric encryption
+    // Todo: Signing
+
+    // Hashing
+    // Todo: Cryptographically secure hash
+    // Todo: Checksum
+    // Todo: Fast hash
+
+    // Inplace operations
+    // Todo: AND
+    // Todo: OR
+    // Todo: XOR
+    // Todo: NOT
+    // Todo: Shift
+    // Todo: Rotate
+    // Todo: Add
+    // Todo: Sub
+    // Todo: Mul
+    // Todo: Div
+    // Todo: Mod
+    // Todo: Replace
+    // Todo: Count Ones
+
+    // Writers
+    // Todo: Zeros
+    // Todo: Ones
+    // Todo: RNG
 }
