@@ -71,6 +71,8 @@ pub trait BitQueueHead<Queue: BitQueue + ?Sized>: Copy + Into<BitsU32> {
 
 pub trait BitQueue: Clone {
     type Head: BitQueueHead<Self>;
+    type AES128Key;
+    type AES256Key;
 
     const SIZE_LOG2: BoundedU8<2, 16>;
     const SIZE: BoundedU32<{ 1 << 2 }, { 1 << 16 }> =
@@ -162,7 +164,9 @@ pub trait BitQueue: Clone {
         }
     }
     /// Safety: May result in undefined behavior, if you try to pull n > len
+    #[must_use]
     unsafe fn pull<T>(&mut self, n: BitsU16) -> T;
+    #[must_use]
     fn try_pull<T>(&mut self, n: BitsU16) -> Option<T> {
         if self.len() >= n.as_u32() {
             Some(unsafe { self.pull(n) })
@@ -198,9 +202,13 @@ pub trait BitQueue: Clone {
     }
 
     // AES
+    fn aes_key_handle(&mut self, key: &u128) -> &Self::AES128Key;
+    fn aes_key_handle(&mut self, key: &[u128; 2]) -> &Self::AES256Key;
+
+    const AES_MAX_BLOCKS_LOG2: u8;
     /// Perform an in-place aes-128 encryption, using the given key.
     /// Safety: Pull head must be 128-aligned
-    unsafe fn encrypt_aes_128(&mut self, key: u128);
+    unsafe fn encrypt_aes_128(&mut self, key: u128, blocks: u8);
     /// Perform an in-place aes-256 encryption, using the given key.
     /// Safety: Pull head must be 128-aligned
     unsafe fn encrypt_aes_256(&mut self, key: [u128; 2]);

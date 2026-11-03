@@ -21,6 +21,10 @@ version = "0.6.2"
 [dependencies.bitflags]
 version = "2.13.2"
 
+[dependencies.memsafe]
+version = "1.0.4"
+optional = true
+
 [dependencies.futures-core]
 version = "0.3.34"
 default-features = false
