@@ -11,14 +11,9 @@ pub trait BitQueueHead<Queue: BitQueue + ?Sized>: Into<u32> {
 pub trait BitQueue {
     type Head: BitQueueHead<Self>;
 
-    const BUFFER_SIZE_LOG2: BoundedU8<
-        { BitsU8::of::<usize>().div(16).get() },
-        { BitsU8::of::<usize>().div(2).get() },
-    >;
-    const BUFFER_SIZE: BoundedUsize<
-        { 1 << BitsUSize::of::<usize>().div(16).get() },
-        { 1 << BitsUSize::of::<usize>().div(2).get() },
-    > = unsafe { BoundedUsize::new_unchecked(1 << Self::BUFFER_SIZE_LOG2.get()) };
+    const BUFFER_SIZE_LOG2: BoundedU8<3, 32>;
+    const BUFFER_SIZE: BoundedUsize<{ 1 << 3 }, { 1 << 32 }> =
+        unsafe { BoundedUsize::new_unchecked(1 << Self::BUFFER_SIZE_LOG2.get()) };
 
     const BUFFER_ALIGN_LOG2: BoundedU8<0, 12>;
     const BUFFER_ALIGN: BoundedU16<1, { 1 << 12 }> =
