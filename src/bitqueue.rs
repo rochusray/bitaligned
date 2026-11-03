@@ -2,10 +2,71 @@ use anysize::{BitsU8, BitsU16, BitsU32};
 use bounded_integer::{BoundedU8, BoundedU16, BoundedUsize};
 
 pub trait BitQueueHead<Queue: BitQueue + ?Sized>: Into<u32> {
+    #[must_use]
     fn get_aligned(self) -> Self;
+    #[must_use]
     fn get_bit(self) -> Self;
 
+    #[must_use]
     fn add(self, rhs: Self) -> Self;
+
+    #[must_use]
+    fn is_n_aligned(self, log2_n: u8) -> bool {}
+    #[must_use]
+    #[inline]
+    fn is_4_aligned(self) -> bool {
+        self.is_n_aligned(2)
+    }
+    #[must_use]
+    #[inline]
+    fn is_8_aligned(self) -> bool {
+        self.is_n_aligned(3)
+    }
+    #[must_use]
+    #[inline]
+    fn is_16_aligned(self) -> bool {
+        self.is_n_aligned(4)
+    }
+    #[must_use]
+    #[inline]
+    fn is_32_aligned(self) -> bool {
+        self.is_n_aligned(5)
+    }
+    #[must_use]
+    #[inline]
+    fn is_64_aligned(self) -> bool {
+        self.is_n_aligned(6)
+    }
+    #[must_use]
+    #[inline]
+    fn is_128_aligned(self) -> bool {
+        self.is_n_aligned(7)
+    }
+    #[must_use]
+    #[inline]
+    fn is_256_aligned(self) -> bool {
+        self.is_n_aligned(8)
+    }
+    #[must_use]
+    #[inline]
+    fn is_512_aligned(self) -> bool {
+        self.is_n_aligned(9)
+    }
+    #[must_use]
+    #[inline]
+    fn is_1024_aligned(self) -> bool {
+        self.is_n_aligned(10)
+    }
+    #[must_use]
+    #[inline]
+    fn is_2048_aligned(self) -> bool {
+        self.is_n_aligned(11)
+    }
+    #[must_use]
+    #[inline]
+    fn is_4096_aligned(self) -> bool {
+        self.is_n_aligned(12)
+    }
 }
 
 pub trait BitQueue {
@@ -126,7 +187,17 @@ pub trait BitQueue {
         }
     }
 
-    // Encryption
+    // AES
+    /// Perform an in-place aes-128 encryption, using the given key.
+    /// Safety: Pull head must be 128-aligned
     unsafe fn encrypt_aes_128(&mut self, key: u128);
+    /// Perform an in-place aes-256 encryption, using the given key.
+    /// Safety: Pull head must be 128-aligned
     unsafe fn encrypt_aes_256(&mut self, key: [u128; 2]);
+    /// Perform an in-place aes-128 decryption, using the given key.
+    /// Safety: Pull head must be 128-aligned
+    unsafe fn decrypt_aes_128(&mut self, key: u128);
+    /// Perform an in-place aes-256 decryption, using the given key.
+    /// Safety: Pull head must be 128-aligned
+    unsafe fn decrypt_aes_256(&mut self, key: [u128; 2]);
 }
