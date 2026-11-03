@@ -1,4 +1,4 @@
-use anysize::{BitsU8, BitsU16, BitsU32, BitsUSize};
+use anysize::{BitsU8, BitsU16, BitsU32};
 use bounded_integer::{BoundedU8, BoundedU16, BoundedUsize};
 
 pub trait BitQueueHead<Queue: BitQueue + ?Sized>: Into<u32> {
@@ -11,8 +11,8 @@ pub trait BitQueueHead<Queue: BitQueue + ?Sized>: Into<u32> {
 pub trait BitQueue {
     type Head: BitQueueHead<Self>;
 
-    const BUFFER_SIZE_LOG2: BoundedU8<3, 32>;
-    const BUFFER_SIZE: BoundedUsize<{ 1 << 3 }, { 1 << 32 }> =
+    const BUFFER_SIZE_LOG2: BoundedU8<2, 16>;
+    const BUFFER_SIZE: BoundedUsize<{ 1 << 2 }, { 1 << 16 }> =
         unsafe { BoundedUsize::new_unchecked(1 << Self::BUFFER_SIZE_LOG2.get()) };
 
     const BUFFER_ALIGN_LOG2: BoundedU8<0, 12>;
@@ -56,19 +56,23 @@ pub trait BitQueue {
     // Rotate Bits
     fn rotate_bits(&mut self, amount: BitsU16);
 
-    // Push / Pull
-    unsafe fn push<T>(&mut self, bits: T, len: BitsU16);
-    fn try_push<T>(&mut self, bits: &T, len: BitsU16) -> bool {
-        if self.empty_len() >= len.as_u32() {
+    // Read / Write
+    unsafe fn push<T>(&mut self, bits: T, n: BitsU16);
+    fn try_push<T>(&mut self, bits: &T, n: BitsU16) -> bool {
+        if self.empty_len() >= n.as_u32() {
             unsafe {
-                self.push(bits, len);
+                self.push(bits, n);
             }
             true
         } else {
             false
         }
     }
-    unsafe fn push_aligned<T>(&mut self, bits: T);
+    unsafe fn push_aligned<T>(&mut self, bits: T) {
+        unsafe {
+            self.push(bits, Self::BUFFER_ALIGN.get().into());
+        }
+    }
     fn try_push_aligned<T>(&mut self, bits: &T) -> bool {
         if self.empty_len() >= BitsU32::new(Self::BUFFER_ALIGN.get() as u32) {
             unsafe {
@@ -79,15 +83,17 @@ pub trait BitQueue {
             false
         }
     }
-    unsafe fn pull<T>(&mut self, len: BitsU16) -> T;
-    fn try_pull<T>(&mut self, len: BitsU16) -> Option<T> {
-        if self.len() >= len.as_u32() {
-            Some(unsafe { self.pull(len) })
+    unsafe fn pull<T>(&mut self, n: BitsU16) -> T;
+    fn try_pull<T>(&mut self, n: BitsU16) -> Option<T> {
+        if self.len() >= n.as_u32() {
+            Some(unsafe { self.pull(n) })
         } else {
             None
         }
     }
-    unsafe fn pull_aligned<T>(&mut self) -> T;
+    unsafe fn pull_aligned<T>(&mut self) -> T {
+        unsafe { self.pull(Self::BUFFER_ALIGN.get().into()) }
+    }
     fn try_pull_aligned<T>(&mut self) -> Option<T> {
         if self.len() >= BitsU32::new(Self::BUFFER_ALIGN.get() as u32) {
             Some(unsafe { self.pull_aligned() })
@@ -95,4 +101,16 @@ pub trait BitQueue {
             None
         }
     }
+    unsafe fn seek<T>(&mut self, n: BitsU16) -> T;
+    fn try_seek<T>(&mut self, n: BitsU16) -> Option<T> {
+        if self.len() >= BitsU32::new(Self::BUFFER_ALIGN.get() as u32) {
+            Some(unsafe { self.seek(n) })
+        } else {
+            None
+        }
+    }
+
+    // Encryption
+    unsafe fn encrypt_aes_128(&mut self, key: u128);
+    unsafe fn encrypt_aes_256(&mut self, key: [u128; 2]);
 }
