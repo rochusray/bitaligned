@@ -18,6 +18,9 @@ features = ["bits", "bytes", "u8", "u16", "u32", "usize"]
 [dependencies.bounded-integer]
 version = "0.6.2"
 
+[dependencies.bitflags]
+version = "2.13.2"
+
 [dependencies.futures-core]
 version = "0.3.34"
 default-features = false
