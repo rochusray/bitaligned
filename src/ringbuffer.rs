@@ -1,0 +1,188 @@
+use core::mem::MaybeUninit;
+
+use anysize::{BitsU8, BitsU16, BitsUSize};
+use zerocopy::{FromBytes, Immutable, IntoBytes};
+
+pub trait BitRingBuffer {
+    type Inner: FromBytes + IntoBytes;
+
+    #[must_use]
+    fn can_write(&self, n: BitsU16) -> bool;
+    #[must_use]
+    fn can_read(&self, n: BitsU16) -> bool;
+
+    fn push<T: FromBytes + IntoBytes + Immutable>(&mut self, item: T, n: BitsU16) -> Option<()>;
+
+    /// Pushes bits on the buffer. If the buffer is full, it will pull-align the buffer, run f on it, return the result of f and push the remaining bits.
+    fn push_then<T: FromBytes + IntoBytes + Immutable>(
+        &mut self,
+        item: &T,
+        n: BitsU16,
+        f: fn(Self::Inner) -> Option<Self::Inner>,
+    ) -> Option<Self::Inner>;
+    /// Pulls bits from the buffer. If the buffer is empty, it will replace itself with buffer, continue pulling, run f on the pulled item and return the result
+    fn pull_then<T: FromBytes + IntoBytes + Immutable>(
+        &mut self,
+        buffer: &Self::Inner,
+        n: BitsU16,
+        f: fn(T) -> Option<T>,
+    ) -> Option<T>;
+
+    #[must_use]
+    fn pull<T: FromBytes + IntoBytes + Immutable>(&mut self, n: BitsU16) -> Option<T>;
+    #[must_use]
+    fn peek<T: FromBytes + IntoBytes + Immutable>(&mut self, n: BitsU16) -> Option<T>;
+
+    fn step(&mut self, n: BitsU16) -> Option<()> {
+        self.can_read(n).then(|| unsafe {
+            self.step_unchecked(n);
+        })
+    }
+    unsafe fn step_unchecked(&mut self, n: BitsU16);
+
+    fn clear(&mut self);
+}
+
+pub struct BitRingBuffer256 {
+    head: u8,
+    tail: u8,
+
+    buffer: [usize; BitsUSize::of::<usize>().get()],
+}
+impl BitRingBuffer256 {
+    fn align_for(&mut self, bit: u8, n: BitsU16) {
+        if (BitsU8::of::<usize>() - bit.into()).as_u16() > n {
+            self.rotate_bits(self.get_tail_bit());
+        }
+    }
+
+    fn rotate_bits(&mut self, n: u8) {
+        let inv_n = BitsU8::of::<usize>().get() - n;
+        let first = self.buffer[0];
+        for i in 0..(self.buffer.len() - 1) {
+            self.buffer[i] = self.buffer[i] >> n;
+            self.buffer[i] |= self.buffer[i + 1] << inv_n;
+        }
+        self.buffer[self.buffer.len() - 1] = self.buffer[self.buffer.len() - 1] >> n;
+        self.buffer[self.buffer.len() - 1] |= first << inv_n;
+
+        self.head = self.head.wrapping_sub(n);
+        self.tail = self.tail.wrapping_sub(n);
+    }
+
+    fn get_tail_index(&self) -> u8 {
+        self.tail / BitsU8::of::<usize>().get()
+    }
+    fn get_tail_bit(&self) -> u8 {
+        self.tail % BitsU8::of::<usize>().get()
+    }
+    fn get_head_index(&self) -> u8 {
+        self.head / BitsU8::of::<usize>().get()
+    }
+    fn get_head_bit(&self) -> u8 {
+        self.head % BitsU8::of::<usize>().get()
+    }
+}
+impl BitRingBuffer for BitRingBuffer256 {
+    type Inner = [usize; 32 / size_of::<usize>()];
+
+    fn can_write(&self, n: BitsU16) -> bool {
+        BitsU8::new(self.tail.wrapping_sub(self.head)).as_u16() >= n
+    }
+    fn can_read(&self, n: BitsU16) -> bool {
+        BitsU8::new(self.head.wrapping_sub(self.tail)).as_u16() > n
+    }
+
+    fn push<T: FromBytes + IntoBytes + Immutable>(
+        &mut self,
+        item: T,
+        mut n: BitsU16,
+    ) -> Option<()> {
+        self.can_write(n).then(|| {
+            self.align_for(self.get_head_bit(), n);
+            let mut i = 0;
+            let mut o = self.get_head_bit() as usize;
+            while n >= BitsU16::of::<usize>() {
+                self.buffer[o]
+                    .as_mut_bytes()
+                    .copy_from_slice(&item.as_bytes()[i..]);
+                i += size_of::<usize>();
+                o += 1;
+                o %= size_of::<usize>();
+                n -= BitsU16::of::<usize>();
+            }
+
+            if n > BitsU16::ZERO {
+                let mask = ((1usize << n.get()) - 1) << self.get_head_bit();
+                let mut old_bits = self.buffer[o];
+                let mut new_bits = 0usize;
+                new_bits
+                    .as_mut_bytes()
+                    .copy_from_slice(&item.as_bytes()[i..]);
+                new_bits <<= self.get_head_bit();
+                new_bits &= mask;
+                old_bits &= !mask;
+                self.buffer[o] = old_bits | new_bits;
+            }
+
+            self.head = self.head.wrapping_add(n.get() as u8);
+        })
+    }
+
+    fn push_then<T: FromBytes + IntoBytes + Immutable>(
+        &mut self,
+        item: &T,
+        n: BitsU16,
+        f: fn(Self::Inner) -> Option<Self::Inner>,
+    ) -> Option<Self::Inner> {
+        todo!()
+    }
+    fn pull_then<T: FromBytes + IntoBytes + Immutable>(
+        &mut self,
+        buffer: &Self::Inner,
+        n: BitsU16,
+        f: fn(T) -> Option<T>,
+    ) -> Option<T> {
+        todo!()
+    }
+
+    fn pull<T: FromBytes + IntoBytes + Immutable>(&mut self, n: BitsU16) -> Option<T> {
+        self.peek(n).inspect(|_| unsafe {
+            self.step_unchecked(n);
+        })
+    }
+    fn peek<T: FromBytes + IntoBytes + Immutable>(&mut self, mut n: BitsU16) -> Option<T> {
+        self.can_read(n).then(|| {
+            self.align_for(self.get_tail_bit(), n);
+            let mut result = unsafe { MaybeUninit::<T>::uninit().assume_init() };
+            let mut i = self.get_tail_index() as usize;
+            let mut o = 0;
+            while n >= BitsU16::of::<usize>() {
+                result.as_mut_bytes()[o..(o + size_of::<usize>())]
+                    .copy_from_slice(self.buffer[i].as_bytes());
+                i += 1;
+                i %= size_of::<usize>();
+                o += size_of::<usize>();
+                n -= BitsU16::of::<usize>();
+            }
+
+            if n > BitsU16::ZERO {
+                let mask = ((1usize << n.get()) - 1) << self.get_tail_bit();
+                let item = self.buffer[i] & mask >> self.get_tail_bit();
+                result.as_mut_bytes()[o..]
+                    .copy_from_slice(&item.as_bytes()[..(size_of::<T>() % size_of::<usize>())]);
+            }
+
+            result
+        })
+    }
+
+    unsafe fn step_unchecked(&mut self, n: BitsU16) {
+        self.tail = self.tail.wrapping_add(n.get() as u8);
+    }
+
+    fn clear(&mut self) {
+        self.head = 0;
+        self.tail = 0;
+    }
+}

@@ -9,17 +9,13 @@ keywords = ["bit", "bitstream", "no-std"]
 categories = ["no-std"]
 
 [dependencies]
+bounded-integer = "0.6.2"
+bitflags = "2.13.2"
+zerocopy = "0.8.63"
 
 [dependencies.anysize]
-version = "0.2.1"
-default-features = false
-features = ["bits", "bytes", "u8", "u16", "u32", "usize"]
-
-[dependencies.bounded-integer]
-version = "0.6.2"
-
-[dependencies.bitflags]
-version = "2.13.2"
+version = "0.3.1"
+features = ["u16"]
 
 [dependencies.memsafe]
 version = "1.0.4"

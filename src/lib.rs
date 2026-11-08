@@ -1,5 +1,5 @@
 #![no_std]
 
 pub mod bitptr;
-pub mod bitqueue;
+pub mod ringbuffer;
 pub mod utils;
