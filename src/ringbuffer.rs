@@ -7,9 +7,18 @@ pub trait BitRingBuffer {
     type Inner: FromBytes + IntoBytes;
 
     #[must_use]
-    fn can_write(&self, n: BitsU16) -> bool;
+    fn can_write(&self, n: BitsU16) -> bool {
+        self.len_write() >= n
+    }
     #[must_use]
-    fn can_read(&self, n: BitsU16) -> bool;
+    fn can_read(&self, n: BitsU16) -> bool {
+        self.len_read() >= n
+    }
+
+    #[must_use]
+    fn len_write(&self) -> BitsU16;
+    #[must_use]
+    fn len_read(&self) -> BitsU16;
 
     fn push<T: FromBytes + IntoBytes + Immutable>(&mut self, item: &T, n: BitsU16) -> Option<()> {
         self.can_write(n).then(|| unsafe {
@@ -107,11 +116,11 @@ impl BitRingBuffer256 {
 impl BitRingBuffer for BitRingBuffer256 {
     type Inner = [usize; 32 / size_of::<usize>()];
 
-    fn can_write(&self, n: BitsU16) -> bool {
-        BitsU8::new(self.tail.wrapping_sub(self.head)).as_u16() >= n
+    fn len_read(&self) -> BitsU16 {
+        BitsU8::new(self.tail.wrapping_sub(self.head)).as_u16()
     }
-    fn can_read(&self, n: BitsU16) -> bool {
-        BitsU8::new(self.head.wrapping_sub(self.tail)).as_u16() > n
+    fn len_write(&self) -> BitsU16 {
+        BitsU8::new(self.head.wrapping_sub(self.tail)).as_u16()
     }
 
     unsafe fn push_unchecked<T: FromBytes + IntoBytes + Immutable>(
