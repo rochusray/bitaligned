@@ -11,11 +11,11 @@ categories = ["no-std"]
 [dependencies]
 bounded-integer = "0.6.2"
 bitflags = "2.13.2"
-zerocopy = "0.8.63"
+zerocopy = "0.8"
 
 [dependencies.anysize]
-version = "0.3.1"
-features = ["u16"]
+version = "0.3.2"
+features = ["zerocopy"]
 
 [dependencies.memsafe]
 version = "1.0.4"
