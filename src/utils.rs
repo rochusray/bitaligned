@@ -2,7 +2,7 @@ use core::ops::{BitOr, Shl, Shr};
 
 use anysize::BitsU32;
 
-pub fn rotate_array_right<
+pub fn rotate_bits_right<
     T: Shl<u32, Output = T> + Shr<u32, Output = T> + BitOr<Output = T> + Copy,
 >(
     array: &mut [T],
@@ -20,7 +20,7 @@ pub fn rotate_array_right<
             (array[array.len() - 1] >> amount.get()) | (first << inv_amount.get());
     }
 }
-pub fn rotate_array_left<
+pub fn rotate_bits_left<
     T: Shl<u32, Output = T> + Shr<u32, Output = T> + BitOr<Output = T> + Copy,
 >(
     array: &mut [T],
@@ -43,9 +43,9 @@ fn array_rotation_test() {
         1, 234567, 89012345, 654321012, 1234, 5432, 123764, 72346, 7563, 71348678, 161, 1312,
     ];
     let mut rotated_array = arr.clone();
-    rotate_array_left(&mut rotated_array, BitsU32::new(10));
-    rotate_array_right(&mut rotated_array, BitsU32::new(31));
-    rotate_array_left(&mut rotated_array, BitsU32::new(21));
+    rotate_bits_left(&mut rotated_array, BitsU32::new(10));
+    rotate_bits_right(&mut rotated_array, BitsU32::new(31));
+    rotate_bits_left(&mut rotated_array, BitsU32::new(21));
 
     for i in 0..(arr.len()) {
         assert_eq!(arr[i], rotated_array[i]);
