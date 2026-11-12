@@ -1,5 +1,3 @@
-#![no_std]
+#![cfg_attr(not(test), no_std)]
 
-pub mod bitptr;
 pub mod ringbuffer;
-pub mod utils;
