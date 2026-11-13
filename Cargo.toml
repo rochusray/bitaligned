@@ -9,3 +9,4 @@ keywords = ["bit", "bitstream", "no-std"]
 categories = ["no-std"]
 
 [dependencies]
+zerocopy = "0.8"
