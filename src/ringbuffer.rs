@@ -383,12 +383,18 @@ macro_rules! impl_lane_for_uint {
     };
 }
 
-impl_lane_for_uint!(u8);
-impl_lane_for_uint!(u16);
-impl_lane_for_uint!(u32);
-impl_lane_for_uint!(u64);
-impl_lane_for_uint!(u128);
-impl_lane_for_uint!(usize);
+impl_lane_for_int!(u8);
+impl_lane_for_int!(u16);
+impl_lane_for_int!(u32);
+impl_lane_for_int!(u64);
+impl_lane_for_int!(u128);
+impl_lane_for_int!(usize);
+impl_lane_for_int!(i8);
+impl_lane_for_int!(i16);
+impl_lane_for_int!(i32);
+impl_lane_for_int!(i64);
+impl_lane_for_int!(i128);
+impl_lane_for_int!(isize);
 
 pub trait BitRingBufferInner: Sized + Clone {
     type Lane: BitRingBufferLane;
