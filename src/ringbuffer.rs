@@ -3,9 +3,9 @@ use core::{
     mem::{MaybeUninit, take},
     ops::{BitAnd, BitOr, Not},
 };
-
 use zerocopy::{FromBytes, Immutable, IntoBytes};
 
+// Base
 pub struct BitRingBuffer<BUFFER: BitRingBufferInner> {
     len: u16,
     read_head_lane: u8,
@@ -414,6 +414,40 @@ impl<BUFFER1: BitRingBufferInner, BUFFER2: BitRingBufferInner> PartialEq<BitRing
             return false;
         }
 
+        struct BitRingBufferInnerByteIterator<'a, BUFFER: BitRingBufferInner> {
+            lane: u8,
+            byte: u8,
+            buffer: &'a BUFFER,
+        }
+        impl<'a, BUFFER: BitRingBufferInner> BitRingBufferInnerByteIterator<'a, BUFFER> {
+            pub(crate) fn new(buffer: &'a BUFFER) -> Self {
+                Self {
+                    lane: 0xFF,
+                    byte: 0xFF,
+                    buffer,
+                }
+            }
+        }
+        impl<'a, BUFFER: BitRingBufferInner> Iterator for BitRingBufferInnerByteIterator<'a, BUFFER> {
+            type Item = u8;
+
+            fn next(&mut self) -> Option<u8> {
+                {
+                    let lane = {
+                        let byte = self.byte as usize + 1;
+                        self.byte = (byte % size_of::<BUFFER::Lane>()) as u8;
+                        byte / size_of::<BUFFER::Lane>()
+                    };
+                    self.lane = lane as u8;
+                    lane >= (size_of::<BUFFER>() / size_of::<BUFFER::Lane>())
+                }
+                .then(|| self.buffer.get_lane(self.lane).as_bytes()[self.byte as usize])
+            }
+            fn count(self) -> usize {
+                size_of::<BUFFER>()
+            }
+        }
+
         let len = self.len;
         let bytes = len / 8;
         let bits = len % 8;
@@ -468,6 +502,7 @@ impl<BUFFER: BitRingBufferInner> Default for BitRingBuffer<BUFFER> {
     }
 }
 
+// Lane
 pub trait BitRingBufferLane: Copy + FromBytes + IntoBytes + Immutable {
     fn lane_rotate_left(self, n: u8) -> Self;
     fn lane_rotate_right(self, n: u8) -> Self;
@@ -479,7 +514,6 @@ pub trait BitRingBufferLane: Copy + FromBytes + IntoBytes + Immutable {
 
     fn lane_new_mask(n: u8) -> Self;
 }
-
 macro_rules! impl_lane_for_int {
     ($ty:ty) => {
         impl BitRingBufferLane for $ty {
@@ -516,7 +550,6 @@ macro_rules! impl_lane_for_int {
         }
     };
 }
-
 impl_lane_for_int!(u8);
 impl_lane_for_int!(u16);
 impl_lane_for_int!(u32);
@@ -530,6 +563,7 @@ impl_lane_for_int!(i64);
 impl_lane_for_int!(i128);
 impl_lane_for_int!(isize);
 
+// Inner
 pub trait BitRingBufferInner: Sized + Clone {
     type Lane: BitRingBufferLane;
 
@@ -540,41 +574,6 @@ pub trait BitRingBufferInner: Sized + Clone {
     fn rotate_bits_right(&mut self, n: u8);
     fn rotate_lanes_right(&mut self, n: u8);
 }
-
-struct BitRingBufferInnerByteIterator<'a, BUFFER: BitRingBufferInner> {
-    lane: u8,
-    byte: u8,
-    buffer: &'a BUFFER,
-}
-impl<'a, BUFFER: BitRingBufferInner> BitRingBufferInnerByteIterator<'a, BUFFER> {
-    pub(crate) fn new(buffer: &'a BUFFER) -> Self {
-        Self {
-            lane: 0xFF,
-            byte: 0xFF,
-            buffer,
-        }
-    }
-}
-impl<'a, BUFFER: BitRingBufferInner> Iterator for BitRingBufferInnerByteIterator<'a, BUFFER> {
-    type Item = u8;
-
-    fn next(&mut self) -> Option<u8> {
-        {
-            let lane = {
-                let byte = self.byte as usize + 1;
-                self.byte = (byte % size_of::<BUFFER::Lane>()) as u8;
-                byte / size_of::<BUFFER::Lane>()
-            };
-            self.lane = lane as u8;
-            lane >= (size_of::<BUFFER>() / size_of::<BUFFER::Lane>())
-        }
-        .then(|| self.buffer.get_lane(self.lane).as_bytes()[self.byte as usize])
-    }
-    fn count(self) -> usize {
-        size_of::<BUFFER>()
-    }
-}
-
 impl<Lane: BitRingBufferLane> BitRingBufferInner for Lane
 where
     Lane: BitAnd<Lane, Output = Lane> + Not<Output = Lane> + BitOr<Lane, Output = Lane>,
