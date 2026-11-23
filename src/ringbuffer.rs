@@ -466,3 +466,21 @@ where
         self.rotate_right(n as usize);
     }
 }
+
+#[test]
+fn test() {
+    let mut buff = BitRingBuffer::<u32>::new();
+    let a_1: u32 = 0b1101_0101_0101_0101;
+    let a_2: u8 = 0b1_0101;
+
+    buff.push(a_1, 16).unwrap();
+    buff.push(a_2, 5).unwrap();
+
+    let b_1 = buff.pop(16).unwrap();
+    let b_2 = buff.pop(5).unwrap();
+
+    assert_eq!(buff.read_len(), 0);
+
+    assert_eq!(a_1, b_1);
+    assert_eq!(a_2, b_2);
+}
