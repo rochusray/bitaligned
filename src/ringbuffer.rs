@@ -1,6 +1,6 @@
 use core::{
     cmp::Ordering::{Equal, Greater, Less},
-    mem::MaybeUninit,
+    mem::{MaybeUninit, take},
     ops::{BitAnd, BitOr, Not},
 };
 
@@ -166,6 +166,20 @@ impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
     }
     pub const fn can_write(&self, n: u16) -> bool {
         self.write_len() >= n
+    }
+
+    fn copy_bytes(src: &[u8], dst: &mut [u8]) {
+        match src.len().cmp(&dst.len()) {
+            Less => {
+                dst[0..(src.len())].copy_from_slice(src);
+            }
+            Equal => {
+                dst.copy_from_slice(src);
+            }
+            Greater => {
+                dst.copy_from_slice(&src[0..(dst.len())]);
+            }
+        }
     }
 
     pub fn pop<T: FromBytes + IntoBytes>(&mut self, n: u16) -> Option<T> {
@@ -357,6 +371,41 @@ impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
             self.len += n as u16;
         }
     }
+
+    pub fn push_then<T: IntoBytes + Immutable, O>(
+        &mut self,
+        item: T,
+        n: u16,
+        f: fn(BUFFER) -> O,
+    ) -> Option<Option<O>> {
+        (n as usize <= size_of::<T>() * 8).then(|| unsafe { self.push_then_unchecked(item, n, f) })
+    }
+    unsafe fn push_then_unchecked<T: IntoBytes + Immutable, O>(
+        &mut self,
+        item: T,
+        n: u16,
+        f: fn(BUFFER) -> O,
+    ) -> Option<O> {
+        if n == 0 {
+            None
+        } else if !Self::HAS_LANES {
+            let len = self.write_len();
+            match n.cmp(&len) {
+                Less => todo!(),
+                Equal => {
+                    let mut buffer = take(self);
+                    unsafe { buffer.push_unchecked(item, n) };
+                    buffer.align();
+                    let buffer = buffer.buffer;
+                    let result = f(buffer);
+                    Some(result)
+                }
+                Greater => todo!(),
+            }
+        } else {
+            todo!()
+        }
+    }
 }
 impl<BUFFER1: BitRingBufferInner, BUFFER2: BitRingBufferInner> PartialEq<BitRingBuffer<BUFFER2>>
     for BitRingBuffer<BUFFER1>
@@ -414,18 +463,9 @@ impl<BUFFER1: BitRingBufferInner, BUFFER2: BitRingBufferInner> PartialEq<BitRing
         !(self == other)
     }
 }
-
-fn copy_bytes(src: &[u8], dst: &mut [u8]) {
-    match src.len().cmp(&dst.len()) {
-        Less => {
-            dst[0..(src.len())].copy_from_slice(src);
-        }
-        Equal => {
-            dst.copy_from_slice(src);
-        }
-        Greater => {
-            dst.copy_from_slice(&src[0..(dst.len())]);
-        }
+impl<BUFFER: BitRingBufferInner> Default for BitRingBuffer<BUFFER> {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -632,9 +672,13 @@ fn test() {
     buff.push(a_3, 9).unwrap();
     buff.push(a_4, 128).unwrap();
 
+    let c_1 = buff.peek(32).unwrap();
     let b_1 = buff.pop(32).unwrap();
+    let c_2 = buff.peek(6).unwrap();
     let b_2 = buff.pop(6).unwrap();
+    let c_3 = buff.peek(9).unwrap();
     let b_3 = buff.pop(9).unwrap();
+    let c_4 = buff.peek(128).unwrap();
     let b_4 = buff.pop(128).unwrap();
 
     assert_eq!(buff.read_len(), 0);
@@ -643,4 +687,9 @@ fn test() {
     assert_eq!(a_2, b_2);
     assert_eq!(a_3, b_3);
     assert_eq!(a_4, b_4);
+
+    assert_eq!(a_1, c_1);
+    assert_eq!(a_2, c_2);
+    assert_eq!(a_3, c_3);
+    assert_eq!(a_4, c_4);
 }
