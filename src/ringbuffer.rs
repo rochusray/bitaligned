@@ -12,6 +12,19 @@ pub struct BitRingBuffer<BUFFER: BitRingBufferInner> {
     read_head_bit: u8,
     buffer: BUFFER,
 }
+fn copy_bytes(src: &[u8], dst: &mut [u8]) {
+    match src.len().cmp(&dst.len()) {
+        Less => {
+            dst[0..(src.len())].copy_from_slice(src);
+        }
+        Equal => {
+            dst.copy_from_slice(src);
+        }
+        Greater => {
+            dst.copy_from_slice(&src[0..(dst.len())]);
+        }
+    }
+}
 impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
     pub const BITS: u16 = {
         let size = size_of::<BUFFER>() * 8;
@@ -166,20 +179,6 @@ impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
     }
     pub const fn can_write(&self, n: u16) -> bool {
         self.write_len() >= n
-    }
-
-    fn copy_bytes(src: &[u8], dst: &mut [u8]) {
-        match src.len().cmp(&dst.len()) {
-            Less => {
-                dst[0..(src.len())].copy_from_slice(src);
-            }
-            Equal => {
-                dst.copy_from_slice(src);
-            }
-            Greater => {
-                dst.copy_from_slice(&src[0..(dst.len())]);
-            }
-        }
     }
 
     pub fn pop<T: FromBytes + IntoBytes>(&mut self, n: u16) -> Option<T> {
