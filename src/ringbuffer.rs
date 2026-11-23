@@ -16,19 +16,16 @@ impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
     pub const BITS: u16 = {
         let size = size_of::<BUFFER>() * 8;
         assert!(size <= u16::MAX as usize);
-        assert!(size.is_power_of_two());
         size as u16
     };
     const LANES: u8 = {
         let lanes = size_of::<BUFFER>() / size_of::<BUFFER::Lane>();
         assert!(lanes <= u8::MAX as usize);
-        assert!(lanes.is_power_of_two());
         lanes as u8
     };
     const BITS_PER_LANE: u8 = {
         let bits_per_lane = Self::BITS / Self::LANES as u16;
         assert!(bits_per_lane <= u8::MAX as u16);
-        assert!(bits_per_lane.is_power_of_two());
         bits_per_lane as u8
     };
     const HAS_LANES: bool = Self::LANES > 1;
@@ -71,28 +68,53 @@ impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
             self.rotate_head_lane(lane);
         }
     }
-    pub fn into_aligned(mut self) -> BUFFER {
-        self.align();
+    pub unsafe fn into_aligned(mut self) -> BUFFER {
+        let bit = self.read_head_bit();
+        if bit > 0 {
+            self.buffer.rotate_bits_right(bit);
+        }
+        let lane = self.read_head_lane();
+        if lane > 0 {
+            self.buffer.rotate_lanes_right(lane);
+        }
         self.buffer
     }
-    pub fn aligned_as_mut(&mut self) -> &mut BUFFER {
+    pub unsafe fn clone_into_aligned(&self) -> BUFFER {
+        let mut buffer = self.buffer.clone();
+        let bit = self.read_head_bit();
+        if bit > 0 {
+            buffer.rotate_bits_right(bit);
+        }
+        let lane = self.read_head_lane();
+        if lane > 0 {
+            buffer.rotate_lanes_right(lane);
+        }
+        buffer
+    }
+    pub unsafe fn aligned_as_mut(&mut self) -> &mut BUFFER {
         self.align();
         &mut self.buffer
     }
-    pub fn aligned_as_ref(&mut self) -> &BUFFER {
+    pub unsafe fn aligned_as_ref(&mut self) -> &BUFFER {
         self.align();
         &self.buffer
     }
+    pub const fn is_aligned(&self) -> bool {
+        (self.read_head_bit() | self.read_head_lane()) == 0
+    }
 
     const fn rotate_head_bit(&mut self, bit: u8) {
-        self.read_head_bit = self.read_head_bit.wrapping_sub(bit) % Self::BITS_PER_LANE;
+        self.read_head_bit = self.read_head_bit.wrapping_sub(bit);
+        self.read_head_bit %= Self::BITS_PER_LANE;
     }
     const fn rotate_head_lane(&mut self, lane: u8) {
-        self.read_head_lane = self.read_head_lane.wrapping_sub(lane) % Self::LANES;
+        self.read_head_lane = self.read_head_lane.wrapping_sub(lane);
+        self.read_head_lane %= Self::LANES;
     }
     const fn rotate_head(&mut self, n: u16) {
-        self.rotate_head_bit((n % Self::BITS_PER_LANE as u16) as u8);
-        self.rotate_head_lane((n / Self::BITS_PER_LANE as u16) as u8);
+        let (bit, overflow) = (self.read_head_bit as u16).overflowing_sub(n);
+        self.read_head_bit = (bit % Self::BITS_PER_LANE as u16) as u8;
+        self.rotate_head_lane((n / Self::BITS_PER_LANE as u16) as u8 + overflow as u8);
     }
 
     const fn try_reset_read_head(&mut self) {
@@ -113,7 +135,8 @@ impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
         }
     }
     const fn write_head_bit(&self) -> u8 {
-        self.read_head_bit.wrapping_add(self.len as u8) % Self::BITS_PER_LANE
+        self.read_head_bit
+            .wrapping_add((self.len % Self::BITS_PER_LANE as u16) as u8)
     }
     const fn write_head_lane(&self) -> u8 {
         if Self::HAS_LANES {
@@ -146,36 +169,42 @@ impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
     }
 
     pub fn pop<T: FromBytes + IntoBytes>(&mut self, n: u16) -> Option<T> {
-        self.can_read(n).then(|| unsafe { self.pop_unchecked(n) })
+        ((n as usize <= size_of::<T>() * 8) && self.can_read(n))
+            .then(|| unsafe { self.pop_unchecked(n) })
     }
     unsafe fn pop_unchecked<T: FromBytes + IntoBytes>(&mut self, n: u16) -> T {
         let mut result = T::new_zeroed();
         if n == 0 {
             result
         } else if !Self::HAS_LANES {
+            let n = n as u8;
             self.buffer.rotate_bits_right(self.read_head_bit);
-            self.read_head_bit = n as u8;
+            self.read_head_bit = n;
             let lane = self
                 .buffer
                 .get_lane(0)
-                .lane_and(BUFFER::Lane::lane_new_mask(n as u8));
+                .lane_and(BUFFER::Lane::lane_new_mask(n));
             copy_bytes(lane.as_bytes(), result.as_mut_bytes());
-            self.len = unsafe { self.len.unchecked_sub(n) };
+            self.len = unsafe { self.len.unchecked_sub(n as u16) };
             result
         } else {
             let bit = self.read_head_bit();
             let inv_bit = Self::BITS_PER_LANE - bit;
             let lane = self.read_head_lane();
-            if inv_bit as u16 <= n {
+            if inv_bit as u16 >= n {
+                let n = n as u8;
                 let lane = self
                     .buffer
                     .get_lane(lane)
                     .lane_shift_right(bit)
-                    .lane_and(BUFFER::Lane::lane_new_mask(n as u8));
+                    .lane_and(BUFFER::Lane::lane_new_mask(n));
                 copy_bytes(lane.as_bytes(), result.as_mut_bytes());
 
-                self.read_head_bit = self.read_head_bit.wrapping_add(n as u8) % Self::BITS_PER_LANE;
-                self.len = unsafe { self.len.unchecked_sub(n) };
+                let bits = self.read_head_bit as u16 + n as u16;
+                self.read_head_bit = (bits % Self::BITS_PER_LANE as u16) as u8;
+                let lanes = bits / Self::BITS_PER_LANE as u16 + self.read_head_lane as u16;
+                self.read_head_lane = (lanes % Self::LANES as u16) as u8;
+                self.len = unsafe { self.len.unchecked_sub(n as u16) };
                 result
             } else {
                 self.buffer.rotate_bits_right(bit);
@@ -199,8 +228,11 @@ impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
                     .buffer
                     .get_lane(lane)
                     .lane_and(BUFFER::Lane::lane_new_mask(bits_left));
-                copy_bytes(last_lane.as_bytes(), result.as_mut_bytes());
-                self.read_head_bit = bits_left;
+                copy_bytes(
+                    last_lane.as_bytes(),
+                    &mut result.as_mut_bytes()[i..size_of::<T>()],
+                );
+                self.read_head_bit = bits_left % Self::BITS_PER_LANE;
                 self.read_head_lane = (lane + 1) % Self::LANES;
                 self.len = unsafe { self.len.unchecked_sub(n) };
                 result
@@ -209,18 +241,20 @@ impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
     }
 
     pub fn peek<T: FromBytes + IntoBytes>(&self, n: u16) -> Option<T> {
-        self.can_read(n).then(|| unsafe { self.peek_unchecked(n) })
+        ((n as usize <= size_of::<T>() * 8) && self.can_read(n))
+            .then(|| unsafe { self.peek_unchecked(n) })
     }
     unsafe fn peek_unchecked<T: FromBytes + IntoBytes>(&self, n: u16) -> T {
         let mut result = T::new_zeroed();
         if n == 0 {
             result
         } else if !Self::HAS_LANES {
+            let n = n as u8;
             let lane = self
                 .buffer
                 .get_lane(self.read_head_lane())
                 .lane_rotate_right(self.read_head_bit())
-                .lane_and(BUFFER::Lane::lane_new_mask(n as u8));
+                .lane_and(BUFFER::Lane::lane_new_mask(n));
             copy_bytes(lane.as_bytes(), result.as_mut_bytes());
             result
         } else {
@@ -263,7 +297,7 @@ impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
     }
 
     pub fn push<T: IntoBytes + Immutable>(&mut self, item: T, n: u16) -> Option<()> {
-        self.can_write(n).then(|| unsafe {
+        ((n as usize <= size_of::<T>() * 8) && self.can_write(n)).then(|| unsafe {
             self.try_reset_read_head();
             self.push_unchecked(item, n);
         })
@@ -272,29 +306,30 @@ impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
         if n == 0 {
             return;
         } else if !Self::HAS_LANES {
+            let n = n as u8;
             let bit = self.write_head_bit();
             let mut new_lane: BUFFER::Lane = unsafe { MaybeUninit::uninit().assume_init() };
             copy_bytes(item.as_bytes(), new_lane.as_mut_bytes());
             drop(item);
-            let mask = BUFFER::Lane::lane_new_mask(n as u8).lane_rotate_left(bit);
+            let mask = BUFFER::Lane::lane_new_mask(n).lane_rotate_left(bit);
             new_lane = new_lane.lane_rotate_left(bit).lane_and(mask);
             self.buffer.set_lane_masked(0, new_lane, mask);
-            self.len += n;
+            self.len += n as u16;
         } else {
             let bit = self.write_head_bit();
             let inv_bit = Self::BITS_PER_LANE - bit;
             let lane = self.write_head_lane();
-            if inv_bit as u16 <= n {
+            if inv_bit as u16 >= n {
+                let n = n as u8;
                 let mut new_lane: BUFFER::Lane = unsafe { MaybeUninit::uninit().assume_init() };
                 copy_bytes(item.as_bytes(), new_lane.as_mut_bytes());
                 drop(item);
-                let mask = BUFFER::Lane::lane_new_mask(n as u8).lane_shift_left(bit);
+                let mask = BUFFER::Lane::lane_new_mask(n).lane_shift_left(bit);
                 new_lane = new_lane.lane_shift_left(bit).lane_and(mask);
                 self.buffer.set_lane_masked(lane, new_lane, mask);
-                self.len += n;
             } else {
                 self.buffer.rotate_bits_right(bit);
-                self.rotate_head_bit(bit);
+                self.rotate_head(bit as u16);
 
                 let mut lane = lane;
                 let mut bits_left = n;
@@ -309,14 +344,74 @@ impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
                     lane += 1;
                     lane %= Self::LANES;
                     bits_left -= Self::BITS_PER_LANE as u16;
-                    i += 1;
+                    i += size_of::<BUFFER::Lane>();
                 }
+                let bits_left = bits_left as u8;
 
                 let mut new_lane: BUFFER::Lane = unsafe { MaybeUninit::uninit().assume_init() };
                 copy_bytes(&item.as_bytes()[i..size_of::<T>()], new_lane.as_mut_bytes());
-                self.rotate_head(n);
+                let mask = BUFFER::Lane::lane_new_mask(bits_left);
+                new_lane = new_lane.lane_and(mask);
+                self.buffer.set_lane_masked(lane, new_lane, mask);
             }
+            self.len += n as u16;
         }
+    }
+}
+impl<BUFFER1: BitRingBufferInner, BUFFER2: BitRingBufferInner> PartialEq<BitRingBuffer<BUFFER2>>
+    for BitRingBuffer<BUFFER1>
+{
+    fn eq(&self, other: &BitRingBuffer<BUFFER2>) -> bool {
+        if self.len != other.len {
+            return false;
+        }
+
+        let len = self.len;
+        let bytes = len / 8;
+        let bits = len % 8;
+        let a_aligned = self.is_aligned();
+        let b_aligned = other.is_aligned();
+
+        fn eq_ref<A: BitRingBufferInner, B: BitRingBufferInner>(
+            a: &A,
+            b: &B,
+            bytes: u16,
+            mask: u8,
+        ) -> bool {
+            let mut iter =
+                BitRingBufferInnerByteIterator::new(a).zip(BitRingBufferInnerByteIterator::new(b));
+
+            (0..bytes).all(|_| iter.next().is_some_and(|(a, b)| a == b))
+                && iter.next().is_some_and(|(a, b)| (a & mask) == (b & mask))
+        }
+
+        let mask: u8 = (1 << bits) - 1;
+        match (a_aligned, b_aligned) {
+            (true, true) => eq_ref(&self.buffer, &other.buffer, bytes, mask),
+            (true, false) => eq_ref(
+                &self.buffer,
+                &unsafe { other.clone_into_aligned() },
+                bytes,
+                mask,
+            ),
+            (false, true) => eq_ref(
+                &unsafe { self.clone_into_aligned() },
+                &other.buffer,
+                bytes,
+                mask,
+            ),
+            (false, false) => unsafe {
+                eq_ref(
+                    &self.clone_into_aligned(),
+                    &other.clone_into_aligned(),
+                    bytes,
+                    mask,
+                )
+            },
+        }
+    }
+    fn ne(&self, other: &BitRingBuffer<BUFFER2>) -> bool {
+        !(self == other)
     }
 }
 
@@ -346,7 +441,7 @@ pub trait BitRingBufferLane: Copy + FromBytes + IntoBytes + Immutable {
     fn lane_new_mask(n: u8) -> Self;
 }
 
-macro_rules! impl_lane_for_uint {
+macro_rules! impl_lane_for_int {
     ($ty:ty) => {
         impl BitRingBufferLane for $ty {
             #[inline(always)]
@@ -407,6 +502,40 @@ pub trait BitRingBufferInner: Sized + Clone {
     fn rotate_lanes_right(&mut self, n: u8);
 }
 
+struct BitRingBufferInnerByteIterator<'a, BUFFER: BitRingBufferInner> {
+    lane: u8,
+    byte: u8,
+    buffer: &'a BUFFER,
+}
+impl<'a, BUFFER: BitRingBufferInner> BitRingBufferInnerByteIterator<'a, BUFFER> {
+    pub(crate) fn new(buffer: &'a BUFFER) -> Self {
+        Self {
+            lane: 0xFF,
+            byte: 0xFF,
+            buffer,
+        }
+    }
+}
+impl<'a, BUFFER: BitRingBufferInner> Iterator for BitRingBufferInnerByteIterator<'a, BUFFER> {
+    type Item = u8;
+
+    fn next(&mut self) -> Option<u8> {
+        {
+            let lane = {
+                let byte = self.byte as usize + 1;
+                self.byte = (byte % size_of::<BUFFER::Lane>()) as u8;
+                byte / size_of::<BUFFER::Lane>()
+            };
+            self.lane = lane as u8;
+            lane >= (size_of::<BUFFER>() / size_of::<BUFFER::Lane>())
+        }
+        .then(|| self.buffer.get_lane(self.lane).as_bytes()[self.byte as usize])
+    }
+    fn count(self) -> usize {
+        size_of::<BUFFER>()
+    }
+}
+
 impl<Lane: BitRingBufferLane> BitRingBufferInner for Lane
 where
     Lane: BitAnd<Lane, Output = Lane> + Not<Output = Lane> + BitOr<Lane, Output = Lane>,
@@ -454,39 +583,64 @@ where
 
     #[inline(always)]
     fn rotate_bits_right(&mut self, n: u8) {
-        if let Some(&first) = self.first() {
-            let inv_n = (size_of::<Lane>() * 8) as u8 - n;
-            let end = self.len() - 1;
-            for i in 0..end {
-                self[i] = self[i]
-                    .lane_shift_right(n)
-                    .lane_or(self[i + 1].lane_shift_left(inv_n));
+        match N {
+            0 => {}
+            1 => self[0] = self[0].lane_rotate_right(n),
+            2.. => {
+                if n > 0 {
+                    let end = self.len() - 1;
+                    let inv_n = (size_of::<Lane>() * 8) as u8 - n;
+                    let first = self[0].lane_shift_left(inv_n);
+                    for i in 0..end {
+                        self[i] = self[i]
+                            .lane_shift_right(n)
+                            .lane_or(self[i + 1].lane_shift_left(inv_n));
+                    }
+                    self[end] = self[end].lane_shift_right(n).lane_or(first);
+                }
             }
-            self[end] = self[end]
-                .lane_shift_right(n)
-                .lane_or(first.lane_shift_left(inv_n));
         }
     }
     #[inline(always)]
     fn rotate_lanes_right(&mut self, n: u8) {
-        self.rotate_right(n as usize);
+        match N {
+            0..=1 => {}
+            2 => {
+                if n % 2 != 0 {
+                    self.swap(0, 1);
+                }
+            }
+            3.. => {
+                if n > 0 {
+                    self.rotate_right(n as usize);
+                }
+            }
+        }
     }
 }
 
 #[test]
 fn test() {
-    let mut buff = BitRingBuffer::<u32>::new();
+    let mut buff = BitRingBuffer::<[u32; 8]>::new();
     let a_1: u32 = 0b1101_0101_0101_0101;
-    let a_2: u8 = 0b1_0101;
+    let a_2: u32 = 0b11_0011;
+    let a_3: u32 = 0b111000111;
+    let a_4: u128 = u128::MAX - 123456789012345678901234567890;
 
-    buff.push(a_1, 16).unwrap();
-    buff.push(a_2, 5).unwrap();
+    buff.push(a_1, 32).unwrap();
+    buff.push(a_2, 6).unwrap();
+    buff.push(a_3, 9).unwrap();
+    buff.push(a_4, 128).unwrap();
 
-    let b_1 = buff.pop(16).unwrap();
-    let b_2 = buff.pop(5).unwrap();
+    let b_1 = buff.pop(32).unwrap();
+    let b_2 = buff.pop(6).unwrap();
+    let b_3 = buff.pop(9).unwrap();
+    let b_4 = buff.pop(128).unwrap();
 
     assert_eq!(buff.read_len(), 0);
 
     assert_eq!(a_1, b_1);
     assert_eq!(a_2, b_2);
+    assert_eq!(a_3, b_3);
+    assert_eq!(a_4, b_4);
 }
