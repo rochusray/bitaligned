@@ -1,15 +1,15 @@
 use core::{
     cmp::Ordering::{Equal, Greater, Less},
     mem::MaybeUninit,
-    ops::{BitAndAssign, BitOrAssign, Not},
+    ops::{BitAnd, BitOr, Not},
 };
 
 use zerocopy::{FromBytes, Immutable, IntoBytes};
 
 pub struct BitRingBuffer<BUFFER: BitRingBufferInner> {
     len: u16,
-    head_lane: u8,
-    head_bit: u8,
+    read_head_lane: u8,
+    read_head_bit: u8,
     buffer: BUFFER,
 }
 impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
@@ -42,7 +42,7 @@ impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
     pub const fn from_aligned(aligned: BUFFER) -> Self {
         Self {
             len: Self::BITS,
-            head_lane: if Self::HAS_LANES {
+            read_head_lane: if Self::HAS_LANES {
                 0
             } else {
                 #[allow(invalid_value)]
@@ -50,7 +50,7 @@ impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
                     MaybeUninit::uninit().assume_init()
                 }
             },
-            head_bit: 0,
+            read_head_bit: 0,
             buffer: aligned,
         }
     }
@@ -58,8 +58,8 @@ impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
     pub const fn clear(&mut self) {
         self.len = 0;
         if Self::HAS_LANES {
-            self.head_lane = 0;
-            self.head_bit = 0;
+            self.read_head_lane = 0;
+            self.read_head_bit = 0;
         }
     }
     fn align(&mut self) {
@@ -67,7 +67,7 @@ impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
         let lane = self.read_head_lane();
 
         if bit > 0 {
-            self.buffer.rotate_bits_right(bit, lane);
+            self.buffer.rotate_bits_right(bit);
             self.rotate_head_bit(bit);
         }
         if lane > 0 {
@@ -89,17 +89,25 @@ impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
     }
 
     const fn rotate_head_bit(&mut self, bit: u8) {
-        self.head_bit = self.head_bit.wrapping_sub(bit) % Self::BITS_PER_LANE;
+        self.read_head_bit = self.read_head_bit.wrapping_sub(bit) % Self::BITS_PER_LANE;
     }
     const fn rotate_head_lane(&mut self, lane: u8) {
-        self.head_lane = self.head_lane.wrapping_sub(lane) % Self::LANES;
+        self.read_head_lane = self.read_head_lane.wrapping_sub(lane) % Self::LANES;
+    }
+    const fn rotate_head(&mut self, n: u16) {
+        self.rotate_head_bit((n % Self::BITS_PER_LANE as u16) as u8);
+        self.rotate_head_lane((n / Self::BITS_PER_LANE as u16) as u8);
     }
 
     const fn read_head_bit(&self) -> u8 {
-        self.head_bit
+        self.read_head_bit
     }
     const fn read_head_lane(&self) -> u8 {
-        if Self::HAS_LANES { self.head_lane } else { 0 }
+        if Self::HAS_LANES {
+            self.read_head_lane
+        } else {
+            0
+        }
     }
     const fn write_head_bit(&self) -> u8 {
         self.read_head_bit().wrapping_add(self.read_len_bit()) % Self::BITS_PER_LANE
@@ -142,6 +150,70 @@ impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
     }
     pub const fn can_write(&self, n: u16) -> bool {
         self.write_len() >= n
+    }
+
+    pub fn pop<T: FromBytes + IntoBytes>(&mut self, n: u16) -> Option<T> {
+        self.can_read(n).then(|| unsafe { self.pop_unchecked(n) })
+    }
+    unsafe fn pop_unchecked<T: FromBytes + IntoBytes>(&mut self, n: u16) -> T {
+        let mut result = T::new_zeroed();
+        if n == 0 {
+            result
+        } else if !Self::HAS_LANES {
+            self.rotate_head_bit(self.read_head_bit());
+            let lane = self
+                .buffer
+                .get_lane(0)
+                .lane_and(BUFFER::Lane::lane_new_mask(n as u8));
+            copy_bytes(lane.as_bytes(), result.as_mut_bytes());
+            unsafe {
+                self.skip_unchecked(n);
+            }
+            result
+        } else {
+            let bit = self.read_head_bit();
+            let inv_bit = Self::BITS_PER_LANE - bit;
+            let lane = self.read_len_lane();
+            if inv_bit as u16 <= n {
+                let lane = self
+                    .buffer
+                    .get_lane(lane)
+                    .lane_shift_right(bit)
+                    .lane_and(BUFFER::Lane::lane_new_mask(n as u8));
+                copy_bytes(lane.as_bytes(), result.as_mut_bytes());
+
+                self.read_head_bit = self.read_head_bit.wrapping_add(n as u8) % Self::BITS_PER_LANE;
+                self.len -= n;
+                result
+            } else {
+                self.buffer.rotate_bits_right(bit);
+                self.rotate_head_bit(bit);
+
+                let mut bits_left = n;
+                let mut i = 0;
+                let mut lane = lane;
+                while bits_left > Self::BITS_PER_LANE as u16 {
+                    let current_lane = self.buffer.get_lane(lane);
+                    lane += 1;
+                    lane %= Self::LANES;
+                    result.as_mut_bytes()[i..(i + size_of::<BUFFER::Lane>())]
+                        .copy_from_slice(current_lane.as_bytes());
+                    i += size_of::<BUFFER::Lane>();
+                    bits_left -= Self::BITS_PER_LANE as u16;
+                }
+                let bits_left = bits_left as u8;
+
+                let last_lane = self
+                    .buffer
+                    .get_lane(lane)
+                    .lane_and(BUFFER::Lane::lane_new_mask(bits_left));
+                copy_bytes(last_lane.as_bytes(), result.as_mut_bytes());
+                self.read_head_bit = bits_left;
+                self.read_head_lane = (lane + 1) % Self::LANES;
+                self.len -= n;
+                result
+            }
+        }
     }
 
     pub fn peek<T: FromBytes + IntoBytes>(&self, n: u16) -> Option<T> {
@@ -194,6 +266,7 @@ impl<BUFFER: BitRingBufferInner> BitRingBuffer<BUFFER> {
         self.can_read(n).then(|| unsafe { self.skip_unchecked(n) })
     }
     unsafe fn skip_unchecked(&mut self, n: u16) {
+        self.rotate_head(n);
         self.len = unsafe { self.len.unchecked_sub(n) };
     }
 }
@@ -231,33 +304,33 @@ macro_rules! impl_lane_for_uint {
     ($ty:ty) => {
         impl BitRingBufferLane for $ty {
             #[inline(always)]
-            fn lane_rotate_left(self, n: u8) -> Self {
+            fn lane_rotate_left(self, n: u8) -> $ty {
                 self.rotate_left(n as u32)
             }
             #[inline(always)]
-            fn lane_rotate_right(self, n: u8) -> Self {
+            fn lane_rotate_right(self, n: u8) -> $ty {
                 self.rotate_right(n as u32)
             }
             #[inline(always)]
-            fn lane_shift_left(self, n: u8) -> Self {
+            fn lane_shift_left(self, n: u8) -> $ty {
                 self.unbounded_shl(n as u32)
             }
             #[inline(always)]
-            fn lane_shift_right(self, n: u8) -> Self {
+            fn lane_shift_right(self, n: u8) -> $ty {
                 self.unbounded_shr(n as u32)
             }
 
             #[inline(always)]
-            fn lane_or(self, rhs: Self) -> Self {
+            fn lane_or(self, rhs: $ty) -> $ty {
                 self | rhs
             }
             #[inline(always)]
-            fn lane_and(self, rhs: Self) -> Self {
+            fn lane_and(self, rhs: $ty) -> $ty {
                 self & rhs
             }
 
             #[inline(always)]
-            fn lane_new_mask(n: u8) -> Self {
+            fn lane_new_mask(n: u8) -> $ty {
                 (1 as Self).lane_shift_left(n).wrapping_sub(1)
             }
         }
@@ -277,13 +350,13 @@ pub trait BitRingBufferInner: Sized + Clone {
     fn get_lane(&self, lane: u8) -> Self::Lane;
     fn set_lane(&mut self, lane: u8, value: Self::Lane, mask: Self::Lane);
 
-    fn rotate_bits_right(&mut self, n: u8, lane: u8);
+    fn rotate_bits_right(&mut self, n: u8);
     fn rotate_lanes_right(&mut self, n: u8);
 }
 
 impl<Lane: BitRingBufferLane> BitRingBufferInner for Lane
 where
-    Lane: BitAndAssign + Not<Output = Self> + BitOrAssign,
+    Lane: BitAnd<Lane, Output = Lane> + Not<Output = Lane> + BitOr<Lane, Output = Lane>,
 {
     type Lane = Self;
 
@@ -293,138 +366,45 @@ where
     }
     #[inline(always)]
     fn set_lane(&mut self, _lane: u8, value: Self, mask: Self) {
-        *self &= !mask;
-        *self |= value;
+        *self = (*self & !mask) | value;
     }
 
     #[inline(always)]
-    fn rotate_bits_right(&mut self, n: u8, _lane: u8) {
+    fn rotate_bits_right(&mut self, n: u8) {
         *self = self.lane_rotate_right(n);
     }
     #[inline(always)]
     fn rotate_lanes_right(&mut self, _: u8) {}
 }
-
-impl<const N: usize> BitRingBufferInner for [u8; N] {
-    type Lane = u8;
+impl<Lane: BitRingBufferLane, const N: usize> BitRingBufferInner for [Lane; N]
+where
+    Lane: BitAnd<Lane, Output = Lane> + Not<Output = Lane> + BitOr<Lane, Output = Lane>,
+{
+    type Lane = Lane;
 
     #[inline(always)]
-    fn get_lane(&self, lane: u8) -> Self::Lane {
+    fn get_lane(&self, lane: u8) -> Lane {
         self[lane as usize]
     }
     #[inline(always)]
-    fn set_lane(&mut self, lane: u8, value: Self::Lane, mask: Self::Lane) {
+    fn set_lane(&mut self, lane: u8, value: Lane, mask: Lane) {
         self[lane as usize] = (self[lane as usize] & !mask) | value;
     }
 
     #[inline(always)]
-    fn rotate_bits_right(&mut self, n: u8, lane: u8) {
-        self[lane as usize] = self[lane as usize].rotate_right(n as u32);
-    }
-    #[inline(always)]
-    fn rotate_lanes_right(&mut self, n: u8) {
-        self.rotate_right(n as usize);
-    }
-}
-impl<const N: usize> BitRingBufferInner for [u16; N] {
-    type Lane = u16;
-
-    #[inline(always)]
-    fn get_lane(&self, lane: u8) -> Self::Lane {
-        self[lane as usize]
-    }
-    #[inline(always)]
-    fn set_lane(&mut self, lane: u8, value: Self::Lane, mask: Self::Lane) {
-        self[lane as usize] = (self[lane as usize] & !mask) | value;
-    }
-
-    #[inline(always)]
-    fn rotate_bits_right(&mut self, n: u8, lane: u8) {
-        self[lane as usize] = self[lane as usize].rotate_right(n as u32);
-    }
-    #[inline(always)]
-    fn rotate_lanes_right(&mut self, n: u8) {
-        self.rotate_right(n as usize);
-    }
-}
-impl<const N: usize> BitRingBufferInner for [u32; N] {
-    type Lane = u32;
-
-    #[inline(always)]
-    fn get_lane(&self, lane: u8) -> Self::Lane {
-        self[lane as usize]
-    }
-    #[inline(always)]
-    fn set_lane(&mut self, lane: u8, value: Self::Lane, mask: Self::Lane) {
-        self[lane as usize] = (self[lane as usize] & !mask) | value;
-    }
-
-    #[inline(always)]
-    fn rotate_bits_right(&mut self, n: u8, lane: u8) {
-        self[lane as usize] = self[lane as usize].rotate_right(n as u32);
-    }
-    #[inline(always)]
-    fn rotate_lanes_right(&mut self, n: u8) {
-        self.rotate_right(n as usize);
-    }
-}
-impl<const N: usize> BitRingBufferInner for [u64; N] {
-    type Lane = u64;
-
-    #[inline(always)]
-    fn get_lane(&self, lane: u8) -> Self::Lane {
-        self[lane as usize]
-    }
-    #[inline(always)]
-    fn set_lane(&mut self, lane: u8, value: Self::Lane, mask: Self::Lane) {
-        self[lane as usize] = (self[lane as usize] & !mask) | value;
-    }
-
-    #[inline(always)]
-    fn rotate_bits_right(&mut self, n: u8, lane: u8) {
-        self[lane as usize] = self[lane as usize].rotate_right(n as u32);
-    }
-    #[inline(always)]
-    fn rotate_lanes_right(&mut self, n: u8) {
-        self.rotate_right(n as usize);
-    }
-}
-impl<const N: usize> BitRingBufferInner for [u128; N] {
-    type Lane = u128;
-
-    #[inline(always)]
-    fn get_lane(&self, lane: u8) -> Self::Lane {
-        self[lane as usize]
-    }
-    #[inline(always)]
-    fn set_lane(&mut self, lane: u8, value: Self::Lane, mask: Self::Lane) {
-        self[lane as usize] = (self[lane as usize] & !mask) | value;
-    }
-
-    #[inline(always)]
-    fn rotate_bits_right(&mut self, n: u8, lane: u8) {
-        self[lane as usize] = self[lane as usize].rotate_right(n as u32);
-    }
-    #[inline(always)]
-    fn rotate_lanes_right(&mut self, n: u8) {
-        self.rotate_right(n as usize);
-    }
-}
-impl<const N: usize> BitRingBufferInner for [usize; N] {
-    type Lane = usize;
-
-    #[inline(always)]
-    fn get_lane(&self, lane: u8) -> Self::Lane {
-        self[lane as usize]
-    }
-    #[inline(always)]
-    fn set_lane(&mut self, lane: u8, value: Self::Lane, mask: Self::Lane) {
-        self[lane as usize] = (self[lane as usize] & !mask) | value;
-    }
-
-    #[inline(always)]
-    fn rotate_bits_right(&mut self, n: u8, lane: u8) {
-        self[lane as usize] = self[lane as usize].rotate_right(n as u32);
+    fn rotate_bits_right(&mut self, n: u8) {
+        if let Some(&first) = self.first() {
+            let inv_n = (size_of::<Lane>() * 8) as u8 - n;
+            let end = self.len() - 1;
+            for i in 0..end {
+                self[i] = self[i]
+                    .lane_shift_right(n)
+                    .lane_or(self[i + 1].lane_shift_left(inv_n));
+            }
+            self[end] = self[end]
+                .lane_shift_right(n)
+                .lane_or(first.lane_shift_left(inv_n));
+        }
     }
     #[inline(always)]
     fn rotate_lanes_right(&mut self, n: u8) {
