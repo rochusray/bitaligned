@@ -1,37 +1,165 @@
-use core::mem::{MaybeUninit, forget, replace, swap};
-use zerocopy::{FromBytes, Immutable, IntoBytes};
+use core::{
+    mem::{MaybeUninit, forget, replace, swap},
+    panic,
+};
+use zerocopy::{FromBytes, FromZeros, Immutable, IntoBytes};
 
 #[cfg(all(test, feature = "run-extensive-tests"))]
 const RUN_EXTENSIVE_TESTS: bool = true;
 #[cfg(not(all(test, feature = "run-extensive-tests")))]
 const RUN_EXTENSIVE_TESTS: bool = false;
 
-// Custom
-#[derive(Clone)]
+#[repr(transparent)]
+struct Unsafe<T: Copy> {
+    inner: T,
+}
+impl<T: Copy> Unsafe<T> {
+    #[inline(always)]
+    const unsafe fn get(&self) -> T {
+        self.inner
+    }
+    #[inline(always)]
+    const unsafe fn set(&mut self, val: T) {
+        self.inner = val;
+    }
+}
+
+// Buffer with head
 pub struct BitRingBuffer<B: Buffer> {
-    len: u16,
-    read_head_lane: u8,
-    read_head_bit: u8,
+    len: Unsafe<u16>,
+    head: Unsafe<u16>,
     buffer: B,
 }
 impl<B: Buffer> BitRingBuffer<B> {
-    pub const BITS: u16 = (size_of::<B>() * 8) as u16;
-    const BITS_PER_LANE: u8 = (size_of::<B::Lane>() * 8) as u8;
-    const LANES: u8 = (size_of::<B>() / size_of::<B::Lane>()) as u8;
-    const HAS_LANES: bool = Self::LANES > 1;
+    pub const BITS: u16 = {
+        let bits = size_of::<B>().saturating_mul(8);
+        assert!(bits != 0);
+        assert!(bits <= u16::MAX as usize);
+        assert!(bits.is_power_of_two());
+        bits as u16
+    };
+    const BITS_PER_LANE: u16 = {
+        let bits_per_lane = size_of::<B::Lane>().saturating_mul(8);
+        assert!(bits_per_lane != 0);
+        assert!(bits_per_lane <= u16::MAX as usize);
+        assert!(bits_per_lane.is_power_of_two());
+        bits_per_lane as u16
+    };
+    const LANES: u16 = Self::BITS / Self::BITS_PER_LANE;
+    const HAS_LANES: bool = Self::BITS != Self::BITS_PER_LANE;
 
-    const fn new_uninit() -> Self {
-        if size_of::<B>() == 0 {
-            panic!("Buffer size must be greater than `0`.");
+    // Safe wrapper functions for self.head and self.len
+    // Get len
+    pub const fn read_len(&self) -> u16 {
+        let read_len = unsafe { self.len.get() };
+        assert!(read_len <= Self::BITS);
+        read_len
+    }
+    pub const fn write_len(&self) -> u16 {
+        let write_len = Self::BITS.strict_sub(self.read_len());
+        assert!(write_len <= Self::BITS);
+        write_len
+    }
+    pub const fn is_empty(&self) -> bool {
+        self.read_len() == 0
+    }
+    pub const fn is_full(&self) -> bool {
+        self.read_len() == Self::BITS
+    }
+    pub const fn can_read(&self, n: u16) -> bool {
+        self.read_len() >= n
+    }
+    pub const fn can_write(&self, n: u16) -> bool {
+        self.write_len() >= n
+    }
+    // Get head
+    const fn read_head(&self) -> u16 {
+        let head = unsafe { self.head.get() };
+        assert!(head <= Self::BITS);
+        head
+    }
+    const fn write_head(&self) -> u16 {
+        let read_head = self.read_head();
+        let read_len = self.read_len();
+        let write_head = (read_head as u32 + read_len as u32) % Self::BITS as u32;
+        assert!(write_head <= Self::BITS as u32);
+        write_head as u16
+    }
+    const fn read_head_bit(&self) -> u16 {
+        let read_head_bit = self.read_head() % Self::BITS_PER_LANE;
+        assert!(read_head_bit <= Self::BITS_PER_LANE);
+        read_head_bit
+    }
+    const fn read_head_lane(&self) -> u16 {
+        let read_head_lane = self.read_head() / Self::BITS_PER_LANE;
+        assert!(read_head_lane <= Self::LANES);
+        read_head_lane
+    }
+    const fn write_head_bit(&self) -> u16 {
+        let write_head_bit = self.write_head() % Self::BITS_PER_LANE;
+        assert!(write_head_bit <= Self::BITS_PER_LANE);
+        write_head_bit
+    }
+    const fn write_head_lane(&self) -> u16 {
+        let write_head_lane = self.write_head() / Self::BITS_PER_LANE;
+        assert!(write_head_lane <= Self::LANES);
+        write_head_lane
+    }
+    const fn read_head_bit_lane(&self) -> (u16, u16) {
+        let read_head = self.read_head();
+        let read_head_bit = read_head % Self::BITS_PER_LANE;
+        assert!(read_head_bit <= Self::BITS_PER_LANE);
+        let read_head_lane = read_head / Self::BITS_PER_LANE;
+        assert!(read_head_lane <= Self::LANES);
+        (read_head_bit, read_head_lane)
+    }
+    const fn write_head_bit_lane(&self) -> (u16, u16) {
+        let write_head = self.write_head();
+        let write_head_bit = write_head % Self::BITS_PER_LANE;
+        assert!(write_head_bit <= Self::BITS_PER_LANE);
+        let write_head_lane = write_head / Self::BITS_PER_LANE;
+        assert!(write_head_lane <= Self::LANES);
+        (write_head_bit, write_head_lane)
+    }
+    // Set len
+    const fn add_read_len(&mut self, n: u16) {
+        let old_len = unsafe { self.len.get() };
+        assert!(old_len <= Self::BITS);
+        assert!(old_len as u32 + n as u32 <= Self::BITS as u32);
+        unsafe { self.len.set(old_len + n) };
+    }
+    const fn reset_read_len(&mut self) {
+        unsafe { self.len.set(0) };
+    }
+    const fn add_write_len(&mut self, n: u16) {
+        let old_len = unsafe { self.len.get() };
+        assert!(old_len <= Self::BITS);
+        assert!(old_len as i32 - n as i32 >= 0);
+        unsafe { self.len.set(old_len - n) };
+    }
+    const fn reset_write_len(&mut self) {
+        unsafe { self.len.set(Self::BITS) };
+    }
+    // Set head
+    const fn reset_read_head(&mut self) {
+        unsafe { self.head.set(0) };
+    }
+    const fn reset_write_head(&mut self) {
+        unsafe { self.head.set(self.len.get()) };
+    }
+
+    const fn new_uninit() -> MaybeUninit<Self> {
+        if !size_of::<B>().is_power_of_two() {
+            panic!("Buffer size must be a power of two.");
         }
         if size_of::<B>().saturating_mul(8) >= u16::MAX as usize {
-            panic!("Buffer size must not exceed `8191` (`65528` bits).");
+            panic!("Buffer size must not exceed `4096` (`32768` bits).");
         }
-        if size_of::<B::Lane>() == 0 {
-            panic!("Buffer lane size must be greater than `0`.");
+        if !size_of::<B::Lane>().is_power_of_two() {
+            panic!("Buffer lane size must be a power of two.");
         }
         if size_of::<B::Lane>().saturating_mul(8) >= u8::MAX as usize {
-            panic!("Buffer lane size must not exceed `31` (`248` bits).");
+            panic!("Buffer lane size must not exceed `32` (`256` bits).");
         }
         // To avoid div by zero, if panic dosn't abort
         if size_of::<B::Lane>() > 0 {
@@ -40,13 +168,10 @@ impl<B: Buffer> BitRingBuffer<B> {
                 panic!("Buffer must have at least `1` lane.");
             }
             if lanes >= u8::MAX as usize {
-                panic!("Buffer must not exceed `248` lanes.");
+                panic!("Buffer must not exceed `128` lanes.");
             }
         }
-        #[allow(invalid_value)]
-        unsafe {
-            MaybeUninit::uninit().assume_init()
-        }
+        MaybeUninit::uninit()
     }
     pub const fn new() -> Self {
         let mut buff = Self::new_uninit();
@@ -154,77 +279,11 @@ impl<B: Buffer> BitRingBuffer<B> {
         (self.read_head_bit() | self.read_head_lane()) == 0
     }
 
-    const fn rotate_head_bit(&mut self, bit: u8) {
-        self.read_head_bit = self.read_head_bit.wrapping_sub(bit);
-        self.read_head_bit %= Self::BITS_PER_LANE;
+    fn rotate_head_bit_right(&mut self, bit: u8) {
+        let head = self.read_head();
     }
-    const fn rotate_head_lane(&mut self, lane: u8) {
-        self.read_head_lane = self.read_head_lane.wrapping_sub(lane);
-        self.read_head_lane %= Self::LANES;
-    }
-    const fn rotate_head(&mut self, n: u16) {
-        let (bit, overflow) = (self.read_head_bit as u16).overflowing_sub(n);
-        self.read_head_bit = (bit % Self::BITS_PER_LANE as u16) as u8;
-        self.rotate_head_lane((n / Self::BITS_PER_LANE as u16) as u8 + overflow as u8);
-    }
-
-    fn try_reset_read_head(&mut self) {
-        if Self::HAS_LANES && self.is_empty() {
-            self.read_head_bit = 0;
-            self.read_head_lane = 0;
-        }
-    }
-
-    fn read_head_bit(&self) -> u8 {
-        self.read_head_bit
-    }
-    fn read_head_lane(&self) -> u8 {
-        if Self::HAS_LANES {
-            self.read_head_lane
-        } else {
-            0
-        }
-    }
-    fn write_head_bit(&self) -> u8 {
-        self.read_head_bit
-            .wrapping_add((self.len % Self::BITS_PER_LANE as u16) as u8)
-            % Self::BITS_PER_LANE
-    }
-    fn write_head_lane(&self) -> u8 {
-        if Self::HAS_LANES {
-            self.read_head_lane
-                .wrapping_add((self.len / Self::BITS_PER_LANE as u16) as u8)
-                % Self::LANES
-        } else {
-            0
-        }
-    }
-
-    pub fn read_head(&self) -> u16 {
-        self.read_head_bit() as u16 | (self.read_head_lane() as u16 * Self::BITS_PER_LANE as u16)
-    }
-    pub fn write_head(&self) -> u16 {
-        self.write_head_bit() as u16 | (self.write_head_lane() as u16 * Self::BITS_PER_LANE as u16)
-    }
-    pub fn read_len(&self) -> u16 {
-        self.len
-    }
-    pub fn write_len(&self) -> u16 {
-        Self::BITS - self.read_len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.len == 0
-    }
-    pub fn is_full(&self) -> bool {
-        self.len == Self::BITS
-    }
-
-    pub fn can_read(&self, n: u16) -> bool {
-        self.read_len() >= n
-    }
-    pub fn can_write(&self, n: u16) -> bool {
-        self.write_len() >= n
+    fn rotate_head_lane_right(&mut self, lane: u8) {
+        self.read_head_lane = self.read_head_lane.wrapping_sub(lane) % Self::LANES;
     }
 
     pub fn pop<T: FromBytes + IntoBytes>(&mut self, n: u16) -> Option<T> {
@@ -299,6 +358,17 @@ impl<B: Buffer> BitRingBuffer<B> {
         }
         result
     }
+    pub fn pop_bit(&mut self) -> Option<bool> {
+        (!self.is_empty()).then(|| {
+            let bit = self
+                .buffer
+                .get_lane(self.read_head_lane())
+                .lane_and(B::Lane::lane_get_bit_mask(self.read_head_bit()))
+                != B::Lane::new_zeroed();
+
+            bit
+        })
+    }
 
     pub fn peek<T: FromBytes + IntoBytes>(&self, n: u16) -> Option<T> {
         ((n as usize <= size_of::<T>() * 8) && self.can_read(n))
@@ -359,6 +429,7 @@ impl<B: Buffer> BitRingBuffer<B> {
         }
         result
     }
+    pub fn peek_bit(&self) -> Option<bool> {}
 
     pub fn skip(&mut self, n: u16) -> Option<()> {
         self.can_read(n).then(|| unsafe { self.skip_unchecked(n) })
@@ -644,7 +715,7 @@ impl<B1: Buffer, B2: Buffer> PartialEq<BitRingBuffer<B2>> for BitRingBuffer<B1> 
 }
 
 // Lane
-pub trait Lane: Copy + FromBytes + IntoBytes + Immutable {
+pub trait Lane: Copy + FromBytes + IntoBytes + Immutable + PartialEq {
     fn lane_rotate_left(self, n: u8) -> Self;
     fn lane_rotate_right(self, n: u8) -> Self;
     fn lane_shift_left(self, n: u8) -> Self;
@@ -675,6 +746,8 @@ pub trait Lane: Copy + FromBytes + IntoBytes + Immutable {
     fn lane_new_mask_l_len_l(n: u8) -> Self {
         Self::new_zeroed().lane_not().lane_shift_right(n).lane_not()
     }
+
+    fn lane_get_bit_mask(n: u8) -> Self;
 }
 
 macro_rules! impl_lane_for_int {
@@ -712,6 +785,11 @@ macro_rules! impl_lane_for_int {
             #[inline(always)]
             fn lane_xor(self, rhs: $ty) -> $ty {
                 self ^ rhs
+            }
+
+            #[inline(always)]
+            fn lane_get_bit_mask(n: u8) -> $ty {
+                (1 as Self).lane_shift_left(n)
             }
         }
     };
