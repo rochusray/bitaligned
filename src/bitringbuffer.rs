@@ -1,82 +1,93 @@
 use core::{
+    fmt::Debug,
     mem::{MaybeUninit, forget, replace, swap},
-    panic,
 };
+
 use zerocopy::{FromBytes, FromZeros, Immutable, IntoBytes};
 
-#[cfg(all(test, feature = "run-extensive-tests"))]
-const RUN_EXTENSIVE_TESTS: bool = true;
-#[cfg(not(all(test, feature = "run-extensive-tests")))]
-const RUN_EXTENSIVE_TESTS: bool = false;
-
-#[repr(transparent)]
-struct Unsafe<T: Copy> {
-    inner: T,
+macro_rules! assert_bits {
+    ($bits:expr) => {{
+        let bits = $bits;
+        assert!(bits != 0);
+        assert!(bits <= 65535 /* u16::MAX */);
+        assert!(bits.is_power_of_two());
+        bits as u16
+    }};
 }
-impl<T: Copy> Unsafe<T> {
-    #[inline(always)]
-    const unsafe fn get(&self) -> T {
-        self.inner
-    }
-    #[inline(always)]
-    const unsafe fn set(&mut self, val: T) {
-        self.inner = val;
-    }
+macro_rules! assert_lanes {
+    (Self::$bits:ident / Self::$bits_per_lane:ident) => {{
+        let lanes = Self::$bits / Self::$bits_per_lane;
+        assert!(Self::$bits % Self::$bits_per_lane == 0);
+        lanes
+    }};
+}
+
+/// Creates a lane with the bits set between the Xes: `..Xₙ..X₀`
+#[inline(always)]
+fn lane_new_mask<L: Lane>(n: u16) -> L {
+    lane_new_mask_rev::<L>(n).lane_not()
+}
+/// Creates a lane with the bits set between the Xes: `X..Xₙ..₀`
+#[inline(always)]
+fn lane_new_mask_rev<L: Lane>(n: u16) -> L {
+    L::new_zeroed().lane_not().lane_shift_left(n)
 }
 
 // Buffer with head
+#[derive(Clone, Debug)]
 pub struct BitRingBuffer<B: Buffer> {
-    len: Unsafe<u16>,
-    head: Unsafe<u16>,
+    len: u16,
+    head: u16,
     buffer: B,
 }
 impl<B: Buffer> BitRingBuffer<B> {
-    pub const BITS: u16 = {
-        let bits = size_of::<B>().saturating_mul(8);
-        assert!(bits != 0);
-        assert!(bits <= u16::MAX as usize);
-        assert!(bits.is_power_of_two());
-        bits as u16
-    };
-    const BITS_PER_LANE: u16 = {
-        let bits_per_lane = size_of::<B::Lane>().saturating_mul(8);
-        assert!(bits_per_lane != 0);
-        assert!(bits_per_lane <= u16::MAX as usize);
-        assert!(bits_per_lane.is_power_of_two());
-        bits_per_lane as u16
-    };
-    const LANES: u16 = Self::BITS / Self::BITS_PER_LANE;
+    /// Amount of bits that the buffer can store
+    pub const BITS: u16 = assert_bits!(size_of::<B>().saturating_mul(8));
+    const BITS_PER_LANE: u16 = assert_bits!(size_of::<B::Lane>().saturating_mul(8));
+    const LANES: u16 = assert_lanes!(Self::BITS / Self::BITS_PER_LANE);
     const HAS_LANES: bool = Self::BITS != Self::BITS_PER_LANE;
 
-    // Safe wrapper functions for self.head and self.len
+    // Safe wrapper functions for self
     // Get len
+    /// Returns the number of bits that can currently be read
     pub const fn read_len(&self) -> u16 {
-        let read_len = unsafe { self.len.get() };
+        let read_len = self.len;
         assert!(read_len <= Self::BITS);
         read_len
     }
+    /// Returns the number of bits that can currently be written
     pub const fn write_len(&self) -> u16 {
         let write_len = Self::BITS.strict_sub(self.read_len());
         assert!(write_len <= Self::BITS);
         write_len
     }
+    /// Returns if the buffer is empty
     pub const fn is_empty(&self) -> bool {
         self.read_len() == 0
     }
+    /// Returns if the buffer is full
     pub const fn is_full(&self) -> bool {
         self.read_len() == Self::BITS
     }
+    /// Returns if you can read n bits
     pub const fn can_read(&self, n: u16) -> bool {
         self.read_len() >= n
     }
+    const fn can_read_into<Dest>(&self, n: u16) -> bool {
+        self.can_read(n) && n as usize <= size_of::<Dest>().saturating_mul(8)
+    }
+    /// Returns if you can write n bits
     pub const fn can_write(&self, n: u16) -> bool {
         self.write_len() >= n
     }
+    const fn can_write_from<Src>(&self, n: u16) -> bool {
+        self.can_write(n) && n as usize <= size_of::<Src>().saturating_mul(8)
+    }
     // Get head
     const fn read_head(&self) -> u16 {
-        let head = unsafe { self.head.get() };
-        assert!(head <= Self::BITS);
-        head
+        let read_head = self.head;
+        assert!(read_head <= Self::BITS);
+        read_head
     }
     const fn write_head(&self) -> u16 {
         let read_head = self.read_head();
@@ -85,32 +96,13 @@ impl<B: Buffer> BitRingBuffer<B> {
         assert!(write_head <= Self::BITS as u32);
         write_head as u16
     }
-    const fn read_head_bit(&self) -> u16 {
-        let read_head_bit = self.read_head() % Self::BITS_PER_LANE;
-        assert!(read_head_bit <= Self::BITS_PER_LANE);
-        read_head_bit
-    }
-    const fn read_head_lane(&self) -> u16 {
-        let read_head_lane = self.read_head() / Self::BITS_PER_LANE;
-        assert!(read_head_lane <= Self::LANES);
-        read_head_lane
-    }
-    const fn write_head_bit(&self) -> u16 {
-        let write_head_bit = self.write_head() % Self::BITS_PER_LANE;
-        assert!(write_head_bit <= Self::BITS_PER_LANE);
-        write_head_bit
-    }
-    const fn write_head_lane(&self) -> u16 {
-        let write_head_lane = self.write_head() / Self::BITS_PER_LANE;
-        assert!(write_head_lane <= Self::LANES);
-        write_head_lane
-    }
     const fn read_head_bit_lane(&self) -> (u16, u16) {
         let read_head = self.read_head();
         let read_head_bit = read_head % Self::BITS_PER_LANE;
         assert!(read_head_bit <= Self::BITS_PER_LANE);
         let read_head_lane = read_head / Self::BITS_PER_LANE;
         assert!(read_head_lane <= Self::LANES);
+        assert!(Self::HAS_LANES || read_head_lane == 0);
         (read_head_bit, read_head_lane)
     }
     const fn write_head_bit_lane(&self) -> (u16, u16) {
@@ -119,654 +111,640 @@ impl<B: Buffer> BitRingBuffer<B> {
         assert!(write_head_bit <= Self::BITS_PER_LANE);
         let write_head_lane = write_head / Self::BITS_PER_LANE;
         assert!(write_head_lane <= Self::LANES);
+        assert!(Self::HAS_LANES || write_head_lane == 0);
         (write_head_bit, write_head_lane)
     }
-    // Set len
-    const fn add_read_len(&mut self, n: u16) {
-        let old_len = unsafe { self.len.get() };
-        assert!(old_len <= Self::BITS);
-        assert!(old_len as u32 + n as u32 <= Self::BITS as u32);
-        unsafe { self.len.set(old_len + n) };
+    const fn read_head_bit(&self) -> u16 {
+        self.read_head_bit_lane().0
     }
-    const fn reset_read_len(&mut self) {
-        unsafe { self.len.set(0) };
+    const fn read_head_lane(&self) -> u16 {
+        self.read_head_bit_lane().1
     }
-    const fn add_write_len(&mut self, n: u16) {
-        let old_len = unsafe { self.len.get() };
-        assert!(old_len <= Self::BITS);
-        assert!(old_len as i32 - n as i32 >= 0);
-        unsafe { self.len.set(old_len - n) };
+    const fn write_head_bit(&self) -> u16 {
+        self.write_head_bit_lane().0
     }
-    const fn reset_write_len(&mut self) {
-        unsafe { self.len.set(Self::BITS) };
+    const fn write_head_lane(&self) -> u16 {
+        self.write_head_bit_lane().1
     }
-    // Set head
-    const fn reset_read_head(&mut self) {
-        unsafe { self.head.set(0) };
-    }
-    const fn reset_write_head(&mut self) {
-        unsafe { self.head.set(self.len.get()) };
-    }
-
-    const fn new_uninit() -> MaybeUninit<Self> {
-        if !size_of::<B>().is_power_of_two() {
-            panic!("Buffer size must be a power of two.");
-        }
-        if size_of::<B>().saturating_mul(8) >= u16::MAX as usize {
-            panic!("Buffer size must not exceed `4096` (`32768` bits).");
-        }
-        if !size_of::<B::Lane>().is_power_of_two() {
-            panic!("Buffer lane size must be a power of two.");
-        }
-        if size_of::<B::Lane>().saturating_mul(8) >= u8::MAX as usize {
-            panic!("Buffer lane size must not exceed `32` (`256` bits).");
-        }
-        // To avoid div by zero, if panic dosn't abort
-        if size_of::<B::Lane>() > 0 {
-            let lanes = size_of::<B>() / size_of::<B::Lane>();
-            if lanes == 0 {
-                panic!("Buffer must have at least `1` lane.");
+    // Set heads
+    const fn rotate_heads_right(&mut self, n: u16) {
+        assert!(self.head < Self::BITS);
+        let result = self.head.wrapping_sub(n) % Self::BITS;
+        #[cfg(all(test, feature = "run-extensive-tests"))]
+        {
+            let mut head = self.head;
+            let mut n = n;
+            while n > 0 {
+                if head == 0 {
+                    head = Self::BITS - 1;
+                } else {
+                    head -= 1;
+                }
+                n -= 1;
             }
-            if lanes >= u8::MAX as usize {
-                panic!("Buffer must not exceed `128` lanes.");
-            }
+            assert!(head == result);
         }
-        MaybeUninit::uninit()
+        self.head = result;
     }
-    pub const fn new() -> Self {
-        let mut buff = Self::new_uninit();
-        buff.clear();
-        buff
+    const fn rotate_heads_left(&mut self, n: u16) {
+        assert!(self.head < Self::BITS);
+        let result = self.head.wrapping_add(n) % Self::BITS;
+        #[cfg(all(test, feature = "run-extensive-tests"))]
+        {
+            let mut head = self.head;
+            let mut n = n;
+            while n > 0 {
+                if head == Self::BITS - 1 {
+                    head = 0;
+                } else {
+                    head += 1;
+                }
+                n -= 1;
+            }
+            assert!(result == head);
+        }
+        self.head = result;
     }
-    pub const fn from_aligned(aligned: B) -> Self {
-        let mut new = Self::new_uninit();
-        // Move aligned into new.buffer, without running the destructor of the uninitialized new.buffer
-        let mut aligned = aligned;
-        swap(&mut new.buffer, &mut aligned);
-        forget(aligned);
-
-        new.len = Self::BITS;
-        new.read_head_bit = 0;
+    const fn advance_read_head(&mut self, n: u16) {
+        assert!(self.can_read(n));
+        self.rotate_heads_left(n);
+        self.len = self.len.wrapping_sub(n);
+        self.len %= Self::BITS;
+    }
+    const fn advance_write_head(&mut self, n: u16) {
+        assert!(self.can_write(n));
+        self.len = self.len.wrapping_add(n);
+        self.len %= Self::BITS;
+    }
+    // Get alignment
+    const fn is_read_n_aligned(&self, n: u16) -> bool {
+        self.read_head() % n == 0
+    }
+    const fn is_read_aligned(&self) -> bool {
+        self.is_read_n_aligned(Self::BITS)
+    }
+    const fn is_read_lane_aligned(&self) -> bool {
+        self.is_read_n_aligned(Self::BITS_PER_LANE)
+    }
+    const fn is_write_n_aligned(&self, n: u16) -> bool {
+        self.write_head() % n == 0
+    }
+    const fn is_write_aligned(&self) -> bool {
+        self.is_write_n_aligned(Self::BITS)
+    }
+    const fn is_write_lane_aligned(&self) -> bool {
+        self.is_write_n_aligned(Self::BITS_PER_LANE)
+    }
+    // Set alignment
+    fn align_lane_read(&mut self) {
+        if !self.is_read_lane_aligned() {
+            self.buffer.rotate_bits_right(self.read_head_bit());
+            self.rotate_heads_right(self.read_head_bit());
+        }
+        assert!(self.is_read_lane_aligned());
+        assert!(self.read_head_bit() == 0);
+    }
+    fn align_read(&mut self) {
+        if self.read_head_bit() != 0 {
+            self.buffer.rotate_bits_right(self.read_head_bit());
+        }
+        if self.read_head_lane() != 0 {
+            self.buffer.rotate_lanes_right(self.read_head_lane());
+        }
+        self.head = 0;
+        assert!(self.is_read_aligned());
+        assert!(self.read_head() == 0);
+    }
+    fn align_lane_write(&mut self) {
+        if !self.is_write_lane_aligned() {
+            self.buffer.rotate_bits_right(self.write_head_bit());
+            self.rotate_heads_right(self.write_head_bit());
+        }
+        assert!(self.is_write_lane_aligned());
+        assert!(self.write_head_bit() == 0);
+    }
+    fn align_write(&mut self) {
+        if self.write_head_bit() != 0 {
+            self.buffer.rotate_bits_right(self.write_head_bit());
+        }
+        if self.write_head_lane() != 0 {
+            self.buffer.rotate_lanes_right(self.write_head_lane());
+        }
+        self.head = Self::BITS - self.read_len();
+        assert!(self.is_write_aligned());
+        assert!(self.write_head() == 0);
+    }
+    // Buffer
+    fn read_lane(&mut self) -> B::Lane {
+        assert!(Self::HAS_LANES);
+        assert!(self.can_read(Self::BITS_PER_LANE));
+        assert!(self.read_head_lane() < Self::LANES);
+        self.align_lane_read();
+        assert!(self.read_head_bit() == 0);
+        let lane = self.buffer.get_lane(self.read_head_lane());
+        self.advance_read_head(Self::BITS_PER_LANE);
+        lane
+    }
+    fn read_lane_immutable(&self, lane: &mut u16) -> B::Lane {
+        assert!(Self::HAS_LANES);
+        assert!(self.can_read(Self::BITS_PER_LANE));
+        assert!(*lane < Self::LANES);
+        if self.read_head_bit() == 0 {
+            let current_lane = self.buffer.get_lane(*lane);
+            *lane = lane.wrapping_add(1);
+            *lane %= Self::LANES;
+            current_lane
+        } else {
+            let mut current_lane = self
+                .buffer
+                .get_lane(*lane)
+                .lane_shift_right(self.read_head_bit());
+            *lane += 1;
+            *lane %= Self::LANES;
+            current_lane = current_lane.lane_or(
+                self.buffer
+                    .get_lane(*lane)
+                    .lane_shift_left(self.read_head_bit()),
+            );
+            current_lane
+        }
+    }
+    fn read_bits(&mut self, n: u16) -> B::Lane {
+        assert!(self.can_read(n));
+        assert!(n <= Self::BITS_PER_LANE);
+        assert!(n > 0);
         if Self::HAS_LANES {
-            new.read_head_lane = 0;
+            self.align_lane_read();
+            assert!(self.read_head_bit() == 0);
+            let lane = self.buffer.get_lane(self.read_head_lane());
+            self.advance_read_head(n);
+            lane.lane_and(lane_new_mask(n))
+        } else {
+            let mut lane = self.buffer.get_lane(self.read_head_lane());
+            lane = lane.lane_rotate_right(self.read_head_bit());
+            self.advance_read_head(n);
+            lane.lane_and(lane_new_mask(n))
         }
+    }
+    fn read_bits_immutable(&self, mut lane: u16, n: u16) -> B::Lane {
+        assert!(self.can_read(n));
+        assert!(n <= Self::BITS_PER_LANE);
+        assert!(n < Self::LANES);
+        assert!(n > 0);
+        if Self::HAS_LANES {
+            if self.read_head_bit() as u32 + n as u32 <= Self::BITS_PER_LANE as u32 {
+                self.buffer
+                    .get_lane(lane)
+                    .lane_rotate_right(self.read_head_bit())
+                    .lane_and(lane_new_mask(n))
+            } else {
+                self.read_lane_immutable(&mut lane)
+                    .lane_and(lane_new_mask(n))
+            }
+        } else {
+            self.buffer
+                .get_lane(lane)
+                .lane_rotate_right(self.read_head_bit())
+                .lane_and(lane_new_mask(n))
+        }
+    }
+    fn read_bit(&mut self) -> bool {
+        assert!(!self.is_empty());
+        let lane = self.buffer.get_lane(self.read_head_lane());
+        let bit_mask = lane_new_mask::<B::Lane>(1).lane_rotate_left(self.read_head_bit());
+        let bit = lane.lane_and(bit_mask) != B::Lane::new_zeroed();
+        self.advance_read_head(1);
+        bit
+    }
+    fn read_bit_immutable(&self) -> bool {
+        assert!(!self.is_empty());
+        let lane = self.buffer.get_lane(self.read_head_lane());
+        let bit_mask = lane_new_mask::<B::Lane>(1).lane_rotate_left(self.read_head_bit());
+        lane.lane_and(bit_mask) != B::Lane::new_zeroed()
+    }
+    fn write_lane(&mut self, new_lane: B::Lane) {
+        assert!(Self::HAS_LANES);
+        assert!(self.can_write(Self::BITS_PER_LANE));
+        assert!(self.write_head_lane() < Self::LANES);
+        self.align_write();
+        assert!(self.write_head_bit() == 0);
+        self.buffer.set_lane(self.write_head_lane(), new_lane);
+        self.advance_write_head(Self::BITS_PER_LANE);
+    }
+    fn write_bits(&mut self, n: u16, bits: B::Lane) {
+        assert!(self.can_write(n));
+        assert!(n <= Self::BITS_PER_LANE);
+        self.align_lane_write();
+        assert!(self.write_head_bit() == 0);
+        self.buffer
+            .set_lane_masked(self.write_head_lane(), bits, lane_new_mask(n));
+        self.advance_write_head(n);
+    }
+    fn write_bit(&mut self, bit: bool) {
+        assert!(!self.is_full());
+        let mask = lane_new_mask::<B::Lane>(1).lane_rotate_left(self.write_head_bit());
+        let lane = match bit {
+            true => mask,
+            false => B::Lane::new_zeroed(),
+        };
+        self.buffer
+            .set_lane_masked(self.write_head_lane(), lane, mask);
+        self.advance_write_head(1);
+    }
+    fn get_aligned_buffer(self) -> AlignedBuffer<B> {
+        assert!(self.is_full());
+        assert!(self.is_read_aligned());
+        AlignedBuffer {
+            buffer: self.buffer,
+        }
+    }
+    const fn get_aligned_buffer_ref(&self) -> &AlignedBuffer<B> {
+        assert!(self.is_full());
+        assert!(self.is_read_aligned());
+        assert!(size_of::<B>() == size_of::<AlignedBuffer<B>>());
+        let buffer: *const B = &self.buffer;
+        let aligned = buffer as *const AlignedBuffer<B>;
+        assert!(!aligned.is_null());
+        unsafe { aligned.as_ref_unchecked() }
+    }
+    const fn get_aligned_buffer_mut(&mut self) -> &mut AlignedBuffer<B> {
+        assert!(self.is_full());
+        assert!(self.is_read_aligned());
+        assert!(size_of::<B>() == size_of::<AlignedBuffer<B>>());
+        let buffer: *mut B = &mut self.buffer;
+        let aligned = buffer as *mut AlignedBuffer<B>;
+        assert!(!aligned.is_null());
+        unsafe { aligned.as_mut_unchecked() }
+    }
+    const fn take_aligned_buffer(&mut self) -> AlignedBuffer<B> {
+        assert!(self.is_full());
+        assert!(self.is_read_aligned());
+        self.len = 0;
+        assert!(self.is_empty());
+        AlignedBuffer {
+            buffer: replace(&mut self.buffer, unsafe {
+                MaybeUninit::uninit().assume_init()
+            }),
+        }
+    }
+    // Init
+    #[allow(invalid_value)]
+    const fn new_uninit() -> Self {
+        unsafe { MaybeUninit::uninit().assume_init() }
+    }
+    const fn as_empty(mut self) -> Self {
+        self.len = 0;
+        assert!(self.is_empty());
+        self
+    }
+    const fn as_full_aligned(mut self) -> Self {
+        self.len = Self::BITS;
+        self.head = 0;
+        assert!(self.is_full());
+        assert!(self.is_read_aligned());
+        assert!(self.is_write_aligned());
+        self
+    }
+
+    // From
+    /// Creates a new empty instance
+    pub const fn new() -> Self {
+        Self::new_uninit().as_empty()
+    }
+    /// Creates a new full instance, from an aligned buffer
+    pub const fn from_aligned(mut aligned: AlignedBuffer<B>) -> Self {
+        let mut new = Self::new_uninit().as_full_aligned();
+        let uninit_buffer = new.get_aligned_buffer_mut();
+        // Swap
+        swap(uninit_buffer, &mut aligned);
+        let _ = uninit_buffer;
+        let uninit_buffer = aligned;
+        // Buffer of new is uninitialized, so there is no reason to drop it
+        forget(uninit_buffer);
         new
     }
-
-    // Run this function to test, if the current state is allowed
-    fn run_assertions(&self) {
-        assert!(self.len <= Self::BITS);
-        assert!(self.read_head_bit < Self::BITS_PER_LANE);
-        if Self::HAS_LANES {
-            assert!(self.read_head_lane < Self::LANES);
-        }
-        assert!(self.write_head_bit() < Self::BITS_PER_LANE);
-        assert!(self.write_head_lane() < Self::LANES);
+    // Into
+    /// Resets the read length of the buffer to 0
+    pub fn clear(&mut self) {
+        *self = Self::new();
     }
-    fn may_run_assertions(&self) {
-        if RUN_EXTENSIVE_TESTS {
-            self.run_assertions();
-        }
+    /// Discarding the length and alignment data, if the buffer is full
+    pub fn into_aligned(mut self) -> Option<AlignedBuffer<B>> {
+        self.is_full().then(|| {
+            self.align_read();
+            self.get_aligned_buffer()
+        })
     }
-
-    pub const fn clear(&mut self) {
-        self.len = 0;
+    /// Clones self and then returns the aligned state of that clone, if the buffer is full
+    pub fn clone_into_aligned(&self) -> Option<AlignedBuffer<B>> {
+        self.is_full().then(|| {
+            let mut clone = self.clone();
+            clone.align_read();
+            clone.get_aligned_buffer()
+        })
     }
-    fn align(&mut self) {
-        let bit = self.read_head_bit();
-        if bit > 0 {
-            self.buffer.rotate_bits_right(bit);
-            self.rotate_head_bit(bit);
-        }
-        let lane = self.read_head_lane();
-        if lane > 0 {
-            self.buffer.rotate_lanes_right(lane);
-            self.rotate_head_lane(lane);
-        }
+    /// Alignes the buffer in place and returns a reference to it, if the buffer is full
+    pub fn as_aligned_ref(&mut self) -> Option<&AlignedBuffer<B>> {
+        self.is_full().then(|| {
+            self.align_read();
+            self.get_aligned_buffer_ref()
+        })
     }
-    pub fn into_aligned(self) -> Option<B> {
-        self.is_full()
-            .then(|| unsafe { self.into_aligned_unchecked() })
-    }
-    unsafe fn into_aligned_unchecked(mut self) -> B {
-        self.may_run_assertions();
-        let bit = self.read_head_bit();
-        if bit > 0 {
-            self.buffer.rotate_bits_right(bit);
-        }
-        let lane = self.read_head_lane();
-        if lane > 0 {
-            self.buffer.rotate_lanes_right(lane);
-        }
-        self.buffer
-    }
-    pub fn clone_into_aligned(&self) -> Option<B> {
-        self.is_full()
-            .then(|| unsafe { self.clone_into_aligned_unchecked() })
-    }
-    unsafe fn clone_into_aligned_unchecked(&self) -> B {
-        self.may_run_assertions();
-        let mut buffer = self.buffer.clone();
-        let bit = self.read_head_bit();
-        if bit > 0 {
-            buffer.rotate_bits_right(bit);
-        }
-        let lane = self.read_head_lane();
-        if lane > 0 {
-            buffer.rotate_lanes_right(lane);
-        }
-        buffer
-    }
-    pub fn as_aligned_mut(&mut self) -> Option<&mut B> {
-        self.is_full()
-            .then(|| unsafe { self.as_aligned_mut_unchecked() })
-    }
-    unsafe fn as_aligned_mut_unchecked(&mut self) -> &mut B {
-        self.may_run_assertions();
-        self.align();
-        &mut self.buffer
-    }
-    pub fn as_aligned_ref(&mut self) -> Option<&B> {
-        self.is_full()
-            .then(|| unsafe { self.as_aligned_ref_unchecked() })
-    }
-    unsafe fn as_aligned_ref_unchecked(&mut self) -> &B {
-        self.may_run_assertions();
-        self.align();
-        &self.buffer
-    }
-    pub fn is_aligned(&self) -> bool {
-        (self.read_head_bit() | self.read_head_lane()) == 0
-    }
-
-    fn rotate_head_bit_right(&mut self, bit: u8) {
-        let head = self.read_head();
-    }
-    fn rotate_head_lane_right(&mut self, lane: u8) {
-        self.read_head_lane = self.read_head_lane.wrapping_sub(lane) % Self::LANES;
-    }
-
-    pub fn pop<T: FromBytes + IntoBytes>(&mut self, n: u16) -> Option<T> {
-        ((n as usize <= size_of::<T>() * 8) && self.can_read(n))
-            .then(|| unsafe { self.pop_unchecked(n) })
-    }
-    unsafe fn pop_unchecked<T: FromBytes + IntoBytes>(&mut self, n: u16) -> T {
-        self.may_run_assertions();
-        self.len = unsafe { self.len.unchecked_sub(n) };
-        let mut result = T::new_zeroed();
-        if n == 0 {
-            // Do nothing
-        } else if !Self::HAS_LANES {
-            let n = n as u8;
-            // Align Buffer
-            self.buffer.rotate_bits_right(self.read_head_bit());
-            self.read_head_bit = n;
-            // Get Lane
-            let lane = self
-                .buffer
-                .get_lane(0)
-                // Apply Mask
-                .lane_and(B::Lane::lane_new_mask_r_len_r(n));
-            let write_len = size_of::<B::Lane>().min(size_of::<T>());
-            result.as_mut_bytes()[..write_len].copy_from_slice(&lane.as_bytes()[..write_len]);
-        } else {
-            let bit = self.read_head_bit();
-            let inv_bit = Self::BITS_PER_LANE - bit;
-            let mut bits_left = n;
-
-            // May align
-            if bits_left > inv_bit as u16 {
-                self.buffer.rotate_bits_right(bit);
-                self.read_head_bit = 0;
-            }
-
-            // Get Lane
-            let mut current_lane = self.buffer.get_lane(self.read_head_lane);
-
-            // Iterate Aligned Lanes
-            let mut i = 0;
-            while bits_left > Self::BITS_PER_LANE as u16 {
-                // Read From Lane
-                result.as_mut_bytes()[i..(i + size_of::<B::Lane>())]
-                    .copy_from_slice(current_lane.as_bytes());
-                i += size_of::<B::Lane>();
-                bits_left -= Self::BITS_PER_LANE as u16;
-                self.read_head_lane += 1;
-                self.read_head_lane %= Self::LANES;
-
-                // Get Next Lane
-                current_lane = self.buffer.get_lane(self.read_head_lane);
-            }
-            let bits_left = bits_left as u8;
-
-            // Align
-            current_lane = current_lane
-                .lane_rotate_right(self.read_head_bit)
-                // Apply Mask
-                .lane_and(B::Lane::lane_new_mask_r_len_r(bits_left));
-
-            // Read Last Bits
-            let write_len = size_of::<T>().min(i + size_of::<B::Lane>());
-            result.as_mut_bytes()[i..write_len]
-                .copy_from_slice(&current_lane.as_bytes()[0..(write_len - i)]);
-            let bits_left = self.read_head_bit() as u16 + bits_left as u16;
-            self.read_head_bit = (bits_left % Self::BITS_PER_LANE as u16) as u8;
-            self.read_head_lane = self
-                .read_head_lane()
-                .wrapping_add((bits_left / Self::BITS_PER_LANE as u16) as u8)
-                % Self::LANES;
-        }
-        result
-    }
-    pub fn pop_bit(&mut self) -> Option<bool> {
-        (!self.is_empty()).then(|| {
-            let bit = self
-                .buffer
-                .get_lane(self.read_head_lane())
-                .lane_and(B::Lane::lane_get_bit_mask(self.read_head_bit()))
-                != B::Lane::new_zeroed();
-
-            bit
+    /// Alignes the buffer in place and returns a mutable reference to it, if the buffer is full
+    pub fn as_aligned_mut(&mut self) -> Option<&mut AlignedBuffer<B>> {
+        self.is_full().then(|| {
+            self.align_read();
+            self.get_aligned_buffer_mut()
         })
     }
 
-    pub fn peek<T: FromBytes + IntoBytes>(&self, n: u16) -> Option<T> {
-        ((n as usize <= size_of::<T>() * 8) && self.can_read(n))
-            .then(|| unsafe { self.peek_unchecked(n) })
+    /// Reads one bit and advances the read head position by one bit, if the buffer is not empty
+    pub fn pop_bit(&mut self) -> Option<bool> {
+        (!self.is_empty()).then(|| self.read_bit())
     }
-    unsafe fn peek_unchecked<T: FromBytes + IntoBytes>(&self, n: u16) -> T {
-        self.may_run_assertions();
-        let mut result = T::new_zeroed();
-        if n == 0 {
-            // Do nothing
-        } else if !Self::HAS_LANES {
-            let n = n as u8;
-            // Get Lane
-            let lane = self
-                .buffer
-                .get_lane(0)
-                // Align Lane
-                .lane_rotate_right(self.read_head_bit)
-                // Apply Mask
-                .lane_and(B::Lane::lane_new_mask_r_len_r(n));
-            result.as_mut_bytes()[0..size_of::<B::Lane>()].copy_from_slice(lane.as_bytes());
-        } else {
-            let bit = self.read_head_bit();
-            let inv_bit = Self::BITS_PER_LANE - bit;
-            let mut lane = self.read_head_lane();
-            let mut bits_left = n;
-            let mut i = 0;
-            let mut copy_len = size_of::<B::Lane>();
-            // Get First Lane
-            let mut next_lane = self.buffer.get_lane(lane);
-            while bits_left > 0 {
-                lane += 1;
-                lane %= Self::LANES;
+    pub fn pop<T: Immutable + FromBytes + IntoBytes>(&mut self, n: u16) -> Option<T> {
+        #[cfg(all(test, feature = "run-extensive-tests"))]
+        let reference = {
+            let mut result = T::new_zeroed();
+            let mut clone = self.clone();
+            let mut iter = BitsToBytesIterator::new(result.as_mut_bytes());
+            (0..n)
+                .try_for_each(|_| clone.pop_bit().map(|bit| iter.write_next(bit)))
+                .map(|_| result)
+        };
 
-                // Get Next Lane
-                let mut current_lane = replace(&mut next_lane, self.buffer.get_lane(lane));
-
-                // Align Current Lane
-                current_lane = current_lane.lane_shift_right(bit);
-                current_lane = current_lane.lane_or(next_lane.clone().lane_shift_left(inv_bit));
-
-                // Apply Mask
-                if bits_left <= Self::BITS_PER_LANE as u16 {
-                    current_lane =
-                        current_lane.lane_and(B::Lane::lane_new_mask_r_len_r(bits_left as u8));
-                    copy_len = copy_len.min(size_of::<T>() - i);
-                    bits_left = 0;
-                } else {
-                    bits_left -= Self::BITS_PER_LANE as u16;
+        let result = self.can_read_into::<T>(n).then(|| {
+            let mut result = T::new_zeroed();
+            if n > 0 {
+                let mut i = 0;
+                let mut n = n;
+                while n > Self::BITS_PER_LANE {
+                    result.as_mut_bytes()[i..(i + size_of::<B::Lane>())]
+                        .copy_from_slice(self.read_lane().as_bytes());
+                    i += size_of::<B::Lane>();
+                    n -= Self::BITS_PER_LANE;
                 }
 
-                // Copy Bytes
-                let next_i = i + copy_len;
-                result.as_mut_bytes()[i..next_i]
-                    .copy_from_slice(&current_lane.as_bytes()[..copy_len]);
-                i = next_i;
+                let last_lane = self.read_bits(n);
+                let bytes = size_of::<B::Lane>().min(size_of::<T>() - i);
+                result.as_mut_bytes()[i..].copy_from_slice(&last_lane.as_bytes()[..bytes]);
             }
-        }
+            result
+        });
+
+        #[cfg(all(test, feature = "run-extensive-tests"))]
+        assert!(match (&result, reference) {
+            (None, None) => true,
+            (Some(result), Some(reference)) => result.as_bytes().iter().eq(reference.as_bytes()),
+            _ => false,
+        });
+
         result
     }
-    pub fn peek_bit(&self) -> Option<bool> {}
+    /// Reads one bit, while not advancing the read head position, if the buffer is not empty
+    pub fn peek_bit(&self) -> Option<bool> {
+        (!self.is_empty()).then(|| self.read_bit_immutable())
+    }
+    pub fn peek<T: Immutable + FromBytes + IntoBytes>(&self, n: u16) -> Option<T> {
+        #[cfg(all(test, feature = "run-extensive-tests"))]
+        let reference: Option<T> = self.clone().pop(n);
 
+        let result = (self.can_read_into::<T>(n)).then(|| {
+            let mut result = T::new_zeroed();
+            if n > 0 {
+                let mut i = 0;
+                let mut lane = self.read_head_lane();
+                while n > Self::BITS_PER_LANE {
+                    result.as_mut_bytes()[i..(i + size_of::<B::Lane>())]
+                        .copy_from_slice(self.read_lane_immutable(&mut lane).as_bytes());
+                    i += size_of::<B::Lane>();
+                }
+
+                let last_lane = self.read_bits_immutable(lane, n % Self::BITS_PER_LANE);
+                let bytes = size_of::<B::Lane>().min(size_of::<T>());
+                result.as_mut_bytes()[i..].copy_from_slice(&last_lane.as_bytes()[..bytes]);
+            }
+            result
+        });
+
+        #[cfg(all(test, feature = "run-extensive-tests"))]
+        assert!(match (&result, reference) {
+            (None, None) => true,
+            (Some(result), Some(reference)) => result.as_bytes().iter().eq(reference.as_bytes()),
+            _ => false,
+        });
+
+        result
+    }
+    /// Advances the read head position by one bit, without reading it, if the buffer is not empty
+    pub fn skip_bit(&mut self) -> Option<()> {
+        (!self.is_empty()).then(|| self.advance_read_head(1))
+    }
     pub fn skip(&mut self, n: u16) -> Option<()> {
-        self.can_read(n).then(|| unsafe { self.skip_unchecked(n) })
+        self.can_read(n).then(|| self.advance_read_head(n))
     }
-    unsafe fn skip_unchecked(&mut self, n: u16) {
-        self.may_run_assertions();
-        let head = n.wrapping_add(self.read_head_bit() as u16);
-        self.read_head_bit = (head % Self::BITS_PER_LANE as u16) as u8;
-        self.read_head_lane = (head / Self::BITS_PER_LANE as u16) as u8 % Self::LANES;
-        self.len = unsafe { self.len.unchecked_sub(n) };
-    }
-
-    pub fn push<T: IntoBytes + Immutable>(&mut self, item: T, n: u16) -> Option<()> {
-        ((n as usize <= size_of::<T>() * 8) && self.can_write(n)).then(|| unsafe {
-            self.try_reset_read_head();
-            self.push_unchecked(item, n);
-        })
-    }
-    unsafe fn push_unchecked<T: IntoBytes + Immutable>(&mut self, item: T, n: u16) {
-        self.may_run_assertions();
-        if n == 0 {
-            // Do Nothing
-        } else if !Self::HAS_LANES {
-            let n = n as u8;
-            let bit = self.write_head_bit();
-            let mut new_lane: B::Lane = unsafe { MaybeUninit::uninit().assume_init() };
-
-            // Copy Bytes
-            let copy_len = size_of::<T>().min(size_of::<B::Lane>());
-            new_lane.as_mut_bytes()[..copy_len].copy_from_slice(&item.as_bytes()[..copy_len]);
-            drop(item);
-
-            // Align
-            self.buffer.rotate_bits_right(bit);
-            self.rotate_head_bit(bit);
-
-            // Write
-            self.buffer
-                .set_lane_masked(0, new_lane, B::Lane::lane_new_mask_r_len_r(n));
-            self.len = unsafe { self.len.unchecked_add(n as u16) };
+    pub fn unbounded_skip(&mut self, n: u16) {
+        if self.read_len() <= n {
+            self.clear();
         } else {
-            let mut bit = self.write_head_bit();
-            let inv_bit = Self::BITS_PER_LANE - bit;
-            let mut lane = self.write_head_lane();
-            let mut bits_left = n;
-
-            // May Align
-            if bits_left > inv_bit as u16 {
-                self.buffer.rotate_bits_right(bit);
-                self.rotate_head(bit as u16);
-                bit = 0;
-            }
-
-            // Iterate Aligned Lanes
-            let mut i = 0;
-            while bits_left > Self::BITS_PER_LANE as u16 {
-                // Create New Lane
-                let mut new_lane: B::Lane = unsafe { MaybeUninit::uninit().assume_init() };
-
-                // Copy Bytes
-                new_lane
-                    .as_mut_bytes()
-                    .copy_from_slice(&item.as_bytes()[i..(i + size_of::<B::Lane>())]);
-                i += size_of::<B::Lane>();
-
-                // Write Lane
-                self.buffer.set_lane(lane, new_lane);
-                lane += 1;
-                lane %= Self::LANES;
-
-                bits_left -= Self::BITS_PER_LANE as u16;
-            }
-            let bits_left = bits_left as u8;
-
-            // Create Last Lane
-            let mut new_lane: B::Lane = unsafe { MaybeUninit::uninit().assume_init() };
-
-            // Copy Bytes
-            let copy_len = size_of::<B::Lane>().min(size_of::<T>());
-            new_lane.as_mut_bytes()[..copy_len]
-                .copy_from_slice(&item.as_bytes()[i..(i + copy_len)]);
-            drop(item);
-
-            // Align
-            new_lane = new_lane.lane_shift_left(bit);
-
-            // Write
-            self.buffer.set_lane_masked(
-                lane,
-                new_lane,
-                B::Lane::lane_new_mask_r_len_r(bits_left).lane_rotate_left(bit),
-            );
-
-            self.len += n;
+            self.advance_read_head(n);
         }
     }
-
-    pub fn push_then<T: IntoBytes + Immutable, O>(
-        &mut self,
-        item: T,
-        n: u16,
-        f: fn(B) -> O,
-    ) -> Option<O> {
-        if n as usize > size_of::<T>() * 8 || n == 0 {
-            None
-        } else {
-            let len = self.write_len();
-            if n >= len {
-                Some(unsafe { self.push_then_unchecked(item, n - len, len, f) })
-            } else {
-                unsafe { self.push_unchecked(item, n) };
-                None
-            }
-        }
+    /// Writes a bit to the buffer, if it is not full
+    pub fn push_bit(&mut self, bit: bool) -> Option<()> {
+        (!self.is_full()).then(|| self.write_bit(bit))
     }
-    unsafe fn push_then_unchecked<T: IntoBytes + Immutable, O>(
-        &mut self,
-        item: T,
-        n: u16,
-        len: u16,
-        f: fn(B) -> O,
-    ) -> O {
-        self.may_run_assertions();
-        // Align for read later
-        self.align();
-
-        let result = if !Self::HAS_LANES {
-            let len = len as u8;
-            let n = n as u8;
-
-            // Create New Buffer
-            let new_buffer = {
-                let mut new_lane: B::Lane = unsafe { MaybeUninit::uninit().assume_init() };
-                // Copy Bytes
-                let copy_len = size_of::<B::Lane>().min(size_of::<T>());
-                new_lane.as_mut_bytes()[..copy_len].copy_from_slice(&item.as_bytes()[..copy_len]);
-                drop(item);
-                // Align
-                new_lane = new_lane.lane_rotate_right(len);
-                // Create New Buffer
-                let mut new_buffer: B = unsafe { MaybeUninit::uninit().assume_init() };
-                // Copy Lane
-                new_buffer.set_lane(0, new_lane);
-                new_buffer
-            };
-
-            // Replace Buffer
-            let mut old_buffer = replace(&mut self.buffer, new_buffer);
-            self.len = n as u16;
-
-            // Write
-            old_buffer.set_lane_masked(
-                0,
-                self.buffer.get_lane(0),
-                B::Lane::lane_new_mask_l_len_l(len),
-            );
-
-            // Call f
-            f(old_buffer)
-        } else {
-            // Saturate Buffer, without aligning it
-            let mut bits_left = len;
-            let inv_bit = (len % Self::BITS_PER_LANE as u16) as u8;
-            let mut lane = self.write_head_lane();
-            let mut next_lane: B::Lane = unsafe { MaybeUninit::uninit().assume_init() };
-            let mut i = 0;
-            // Copy Bytes
-            next_lane
-                .as_mut_bytes()
-                .copy_from_slice(&item.as_bytes()[i..(i + size_of::<B::Lane>())]);
-            i += size_of::<B::Lane>();
-            next_lane = next_lane.lane_rotate_right(inv_bit);
-            self.buffer
-                .set_lane_masked(lane, next_lane, B::Lane::lane_new_mask_l_len_l(inv_bit));
-
-            // Get Buffer
-            // Call f
-            // Align Current Lane
-            // Move remaining lanes
-
-            todo!()
+    pub fn push<T: Immutable + IntoBytes>(&mut self, val: T, n: u16) -> Option<()> {
+        #[cfg(all(test, feature = "run-extensive-tests"))]
+        let reference = {
+            let mut clone = self.clone();
+            let mut iter = BytesToBitsIterator::new(val.as_bytes());
+            (0..n)
+                .try_for_each(|_| clone.push_bit(iter.read_next()))
+                .map(|_| clone)
         };
+
+        let result = self.can_write_from::<T>(n).then(|| {
+            if n > 0 {
+                let mut n = n;
+                let mut i = 0;
+                while n > Self::BITS_PER_LANE {
+                    {
+                        let mut lane: B::Lane = unsafe { MaybeUninit::uninit().assume_init() };
+                        lane.as_mut_bytes()
+                            .copy_from_slice(&val.as_bytes()[i..(i + size_of::<B::Lane>())]);
+                        self.write_lane(lane);
+                    }
+                    i += size_of::<B::Lane>();
+                    n -= Self::BITS_PER_LANE;
+                }
+
+                let mut last_lane: B::Lane = unsafe { MaybeUninit::uninit().assume_init() };
+                let bytes = size_of::<B::Lane>().min(size_of::<T>());
+                last_lane.as_mut_bytes()[..bytes].copy_from_slice(&val.as_bytes()[i..(i + bytes)]);
+                self.write_bits(n, last_lane);
+            }
+        });
+
+        #[cfg(all(test, feature = "run-extensive-tests"))]
+        assert_bitwise_eq(result.map(|_| self.clone()), reference);
+
         result
+    }
+    /// Tries to push a bit, emptying the buffer in the aligned state into f bevore pushing, if the buffer is full
+    pub fn push_bit_then<O, F: FnOnce(AlignedBuffer<B>) -> Option<O>>(
+        &mut self,
+        bit: bool,
+        f: F,
+    ) -> Option<O> {
+        let result = self
+            .is_full()
+            .then(|| f(self.take_aligned_buffer()))
+            .flatten();
+        self.write_bit(bit);
+        result
+    }
+    pub fn push_then<T, O, F: FnOnce(AlignedBuffer<B>) -> Option<O>>(
+        &mut self,
+        val: T,
+        n: u16,
+        f: F,
+    ) -> Option<O> {
+        todo!()
+    }
+    /// Tries to pop a bit, refilling the buffer from an aligned state if it is empty bevore popping
+    pub fn pop_bit_then<I, F: FnOnce(I) -> AlignedBuffer<B>>(
+        &mut self,
+        input: &mut Option<I>,
+        f: F,
+    ) -> Option<bool> {
+        self.is_empty()
+            .then(|| {
+                input
+                    .take()
+                    .map(|input| *self = Self::from_aligned(f(input)))
+                    .is_some()
+            })
+            .unwrap_or(true)
+            .then(|| self.read_bit())
+    }
+    pub fn pop_then<T, I, F: FnOnce(I) -> AlignedBuffer<B>>(
+        &mut self,
+        input: &mut Option<I>,
+        n: u16,
+        f: F,
+    ) -> Option<T> {
+        todo!()
     }
 }
-impl<B1: Buffer, B2: Buffer> PartialEq<BitRingBuffer<B2>> for BitRingBuffer<B1> {
-    /// Example:
-    /// ```
-    /// use bitaligned::bitringbuffer::*;
-    ///
-    /// let mut a = BitRingBuffer::<u32>::new();
-    /// let mut b = BitRingBuffer::<u32>::new();
-    ///
-    /// a.push::<u16>(0x1234, 16).unwrap();
-    /// b.push::<u16>(0xABCD, 13).unwrap();
-    /// b.push::<u16>(0x1234, 16).unwrap();
-    /// b.skip(13).unwrap();
-    ///
-    /// assert_eq!(a.pop::<u16>(16), b.pop::<u16>(16));
-    /// ```
-    fn eq(&self, other: &BitRingBuffer<B2>) -> bool {
-        if self.len != other.len {
-            return false;
-        }
 
-        struct InnerByteIterator<'a, BUFFER: Buffer> {
-            lane: u8,
-            byte: u8,
-            buffer: &'a BUFFER,
-        }
-        impl<'a, BUFFER: Buffer> InnerByteIterator<'a, BUFFER> {
-            pub(crate) fn new(buffer: &'a BUFFER) -> Self {
-                Self {
-                    lane: 0xFF,
-                    byte: 0xFF,
-                    buffer,
-                }
-            }
-        }
-        impl<'a, BUFFER: Buffer> Iterator for InnerByteIterator<'a, BUFFER> {
-            type Item = u8;
-
-            fn next(&mut self) -> Option<u8> {
-                {
-                    let lane = {
-                        let byte = self.byte as usize + 1;
-                        self.byte = (byte % size_of::<BUFFER::Lane>()) as u8;
-                        byte / size_of::<BUFFER::Lane>()
-                    };
-                    self.lane = lane as u8;
-                    lane >= (size_of::<BUFFER>() / size_of::<BUFFER::Lane>())
-                }
-                .then(|| self.buffer.get_lane(self.lane).as_bytes()[self.byte as usize])
-            }
-            fn count(self) -> usize {
-                size_of::<BUFFER>()
-            }
-        }
-
-        let len = self.len;
-        let bytes = len / 8;
-        let bits = len % 8;
-        let a_aligned = self.is_aligned();
-        let a_has_lanes = Self::HAS_LANES;
-        let b_aligned = other.is_aligned();
-        let b_has_lanes = BitRingBuffer::<B2>::HAS_LANES;
-
-        fn eq_ref<A: Buffer, B: Buffer>(a: &A, b: &B, bytes: u16, mask: u8) -> bool {
-            let mut iter = InnerByteIterator::new(a).zip(InnerByteIterator::new(b));
-
-            (0..bytes).all(|_| iter.next().is_some_and(|(a, b)| a == b))
-                && iter.next().is_some_and(|(a, b)| (a & mask) == (b & mask))
-        }
-
-        let mask: u8 = (1 << bits) - 1;
-        match (a_aligned && a_has_lanes, b_aligned && b_has_lanes) {
-            (true, true) => eq_ref(&self.buffer, &other.buffer, bytes, mask),
-            (true, false) => eq_ref(
-                &self.buffer,
-                &unsafe { other.clone_into_aligned_unchecked() },
-                bytes,
-                mask,
-            ),
-            (false, true) => eq_ref(
-                &unsafe { self.clone_into_aligned_unchecked() },
-                &other.buffer,
-                bytes,
-                mask,
-            ),
-            (false, false) => unsafe {
-                eq_ref(
-                    &self.clone_into_aligned_unchecked(),
-                    &other.clone_into_aligned_unchecked(),
-                    bytes,
-                    mask,
-                )
-            },
-        }
+#[cfg(all(test, feature = "run-extensive-tests"))]
+struct BitsToBytesIterator<'a> {
+    bytes: &'a mut [u8],
+    i: u16,
+}
+#[cfg(all(test, feature = "run-extensive-tests"))]
+impl<'a> BitsToBytesIterator<'a> {
+    fn new(bytes: &'a mut [u8]) -> Self {
+        Self { bytes, i: 0 }
     }
-    fn ne(&self, other: &BitRingBuffer<B2>) -> bool {
-        !(self == other)
+    fn write_next(&mut self, bit: bool) {
+        self.bytes[(self.i / 8) as usize] |= if bit { 1 } else { 0 } << (self.i % 8);
+        self.i += 1;
+    }
+}
+#[cfg(all(test, feature = "run-extensive-tests"))]
+struct BytesToBitsIterator<'a> {
+    bytes: &'a [u8],
+    i: u16,
+}
+#[cfg(all(test, feature = "run-extensive-tests"))]
+impl<'a> BytesToBitsIterator<'a> {
+    fn new(bytes: &'a [u8]) -> Self {
+        Self { bytes, i: 0 }
+    }
+
+    fn read_next(&mut self) -> bool {
+        let bit = self.bytes[(self.i / 8) as usize] & (1 << (self.i % 8)) as u8 != 0;
+        self.i += 1;
+        bit
+    }
+}
+#[cfg(all(test, feature = "run-extensive-tests"))]
+fn assert_bitwise_eq<B: Buffer>(
+    result: Option<BitRingBuffer<B>>,
+    reference: Option<BitRingBuffer<B>>,
+) {
+    match (result, reference) {
+        (Some(mut result), Some(mut reference)) => {
+            let len = {
+                let len_result = result.read_len();
+                let len_reference = reference.read_len();
+                if len_result == len_reference {
+                    len_result
+                } else {
+                    panic!(
+                        "bitwise eq assertion failed: len of result ({}) is not equal to len of reference ({})",
+                        len_result, len_reference
+                    )
+                }
+            };
+
+            for i in 0..len {
+                if let (Some(result), Some(reference)) = (result.pop_bit(), reference.pop_bit()) {
+                    if result != reference {
+                        panic!(
+                            "bitwise eq assertion failed at bit {}: result was '{}', while reference was '{}'.",
+                            i, result as u8, reference as u8
+                        );
+                    }
+                } else {
+                    panic!("The length was different to the amount of bits that can be read.");
+                }
+            }
+        }
+        (Some(result), None) => panic!(
+            "bitwise eq assertion failed: 'result' returned Some({:?}), while reference returned None.",
+            result
+        ),
+        (None, Some(reference)) => panic!(
+            "bitwise eq assertion failed: 'result' returned None, while reference returned Some({:?}).",
+            reference
+        ),
+        (None, None) => { /* Success */ }
     }
 }
 
 // Lane
-pub trait Lane: Copy + FromBytes + IntoBytes + Immutable + PartialEq {
-    fn lane_rotate_left(self, n: u8) -> Self;
-    fn lane_rotate_right(self, n: u8) -> Self;
-    fn lane_shift_left(self, n: u8) -> Self;
-    fn lane_shift_right(self, n: u8) -> Self;
+pub trait Lane: Debug + Copy + PartialEq + FromBytes + IntoBytes + Immutable {
+    fn lane_rotate_left(self, n: u16) -> Self;
+    fn lane_rotate_right(self, n: u16) -> Self;
+    fn lane_shift_left(self, n: u16) -> Self;
+    fn lane_shift_right(self, n: u16) -> Self;
 
     fn lane_not(self) -> Self;
     fn lane_and(self, rhs: Self) -> Self;
     fn lane_or(self, rhs: Self) -> Self;
     fn lane_xor(self, rhs: Self) -> Self;
-
-    /// Creates a lane with the bits set between the Xes: `..Xₙ..X₀`
-    #[inline(always)]
-    fn lane_new_mask_r_len_r(n: u8) -> Self {
-        Self::new_zeroed().lane_not().lane_shift_left(n).lane_not()
-    }
-    /// Creates a lane with the bits set between the Xes: `X..Xₙ..₀`
-    #[inline(always)]
-    fn lane_new_mask_r_len_l(n: u8) -> Self {
-        Self::new_zeroed().lane_not().lane_shift_left(n)
-    }
-    /// Creates a lane with the bits set between the Xes: `ₙ..₀X..X`
-    #[inline(always)]
-    fn lane_new_mask_l_len_r(n: u8) -> Self {
-        Self::new_zeroed().lane_not().lane_shift_right(n)
-    }
-    /// Creates a lane with the bits set between the Xes: `Xₙ..X₀..`
-    #[inline(always)]
-    fn lane_new_mask_l_len_l(n: u8) -> Self {
-        Self::new_zeroed().lane_not().lane_shift_right(n).lane_not()
-    }
-
-    fn lane_get_bit_mask(n: u8) -> Self;
 }
 
 macro_rules! impl_lane_for_int {
     ($ty:ty) => {
         impl Lane for $ty {
             #[inline(always)]
-            fn lane_rotate_left(self, n: u8) -> $ty {
+            fn lane_rotate_left(self, n: u16) -> $ty {
                 self.rotate_left(n as u32)
             }
             #[inline(always)]
-            fn lane_rotate_right(self, n: u8) -> $ty {
+            fn lane_rotate_right(self, n: u16) -> $ty {
                 self.rotate_right(n as u32)
             }
             #[inline(always)]
-            fn lane_shift_left(self, n: u8) -> $ty {
+            fn lane_shift_left(self, n: u16) -> $ty {
                 self.unbounded_shl(n as u32)
             }
             #[inline(always)]
-            fn lane_shift_right(self, n: u8) -> $ty {
+            fn lane_shift_right(self, n: u16) -> $ty {
                 self.unbounded_shr(n as u32)
             }
 
@@ -786,11 +764,6 @@ macro_rules! impl_lane_for_int {
             fn lane_xor(self, rhs: $ty) -> $ty {
                 self ^ rhs
             }
-
-            #[inline(always)]
-            fn lane_get_bit_mask(n: u8) -> $ty {
-                (1 as Self).lane_shift_left(n)
-            }
         }
     };
 }
@@ -807,12 +780,12 @@ impl_lane_for_int!(i64);
 impl_lane_for_int!(i128);
 impl_lane_for_int!(isize);
 
-// Inner
-pub trait Buffer: Sized + Clone {
+// Raw Buffer
+pub trait Buffer: Debug + Clone {
     type Lane: Lane;
 
-    fn get_lane(&self, lane: u8) -> Self::Lane;
-    fn set_lane(&mut self, lane: u8, new: Self::Lane);
+    fn get_lane(&self, lane: u16) -> Self::Lane;
+    fn set_lane(&mut self, lane: u16, new: Self::Lane);
     /// Overwrites the lane with new, where the bits of mask are set
     /// Example:
     /// ```
@@ -847,15 +820,16 @@ pub trait Buffer: Sized + Clone {
     /// assert_eq!(e, 0);
     /// ```
     #[inline(always)]
-    fn set_lane_masked(&mut self, lane: u8, new: Self::Lane, mask: Self::Lane) {
+    fn set_lane_masked(&mut self, lane: u16, new: Self::Lane, mask: Self::Lane) {
+        assert!(mask == mask.lane_not().lane_not());
         self.set_lane(
             lane,
             new.lane_xor(new.lane_xor(self.get_lane(lane)).lane_and(mask.lane_not())),
         );
     }
 
-    fn rotate_bits_right(&mut self, n: u8);
-    fn rotate_lanes_right(&mut self, n: u8);
+    fn rotate_bits_right(&mut self, n: u16);
+    fn rotate_lanes_right(&mut self, n: u16);
 
     fn buffer_not(self) -> Self;
     fn buffer_and(self, rhs: Self) -> Self;
@@ -866,20 +840,20 @@ impl<LANE: Lane> Buffer for LANE {
     type Lane = Self;
 
     #[inline(always)]
-    fn get_lane(&self, _lane: u8) -> Self {
+    fn get_lane(&self, _lane: u16) -> Self {
         *self
     }
     #[inline(always)]
-    fn set_lane(&mut self, _lane: u8, value: LANE) {
+    fn set_lane(&mut self, _lane: u16, value: LANE) {
         *self = value;
     }
 
     #[inline(always)]
-    fn rotate_bits_right(&mut self, n: u8) {
+    fn rotate_bits_right(&mut self, n: u16) {
         *self = self.lane_rotate_right(n);
     }
     #[inline(always)]
-    fn rotate_lanes_right(&mut self, _: u8) {}
+    fn rotate_lanes_right(&mut self, _: u16) {}
 
     #[inline(always)]
     fn buffer_not(self) -> Self {
@@ -902,23 +876,23 @@ impl<LANE: Lane, const N: usize> Buffer for [LANE; N] {
     type Lane = LANE;
 
     #[inline(always)]
-    fn get_lane(&self, lane: u8) -> LANE {
+    fn get_lane(&self, lane: u16) -> LANE {
         self[lane as usize]
     }
     #[inline(always)]
-    fn set_lane(&mut self, lane: u8, value: LANE) {
+    fn set_lane(&mut self, lane: u16, value: LANE) {
         self[lane as usize] = value;
     }
 
     #[inline(always)]
-    fn rotate_bits_right(&mut self, n: u8) {
+    fn rotate_bits_right(&mut self, n: u16) {
         match N {
             0 => {}
             1 => self[0] = self[0].lane_rotate_right(n),
             2.. => {
                 if n > 0 {
                     let end = self.len() - 1;
-                    let inv_n = (size_of::<LANE>() * 8) as u8 - n;
+                    let inv_n = (size_of::<LANE>() * 8) as u16 - n;
                     let first = self[0].lane_shift_left(inv_n);
                     for i in 0..end {
                         self[i] = self[i]
@@ -931,7 +905,7 @@ impl<LANE: Lane, const N: usize> Buffer for [LANE; N] {
         }
     }
     #[inline(always)]
-    fn rotate_lanes_right(&mut self, n: u8) {
+    fn rotate_lanes_right(&mut self, n: u16) {
         match N {
             0..=1 => {}
             2 => {
@@ -974,37 +948,38 @@ impl<LANE: Lane, const N: usize> Buffer for [LANE; N] {
     }
 }
 
+// Aligned wrapper for raw buffer
+pub struct AlignedBuffer<B: Buffer> {
+    buffer: B,
+}
+impl<B: Buffer> PartialEq for AlignedBuffer<B> {
+    fn eq(&self, other: &Self) -> bool {
+        let lanes = (size_of::<B>() / size_of::<B::Lane>()) as u16;
+        (0..lanes).all(|lane| self.buffer.get_lane(lane) == other.buffer.get_lane(lane))
+    }
+    fn ne(&self, other: &Self) -> bool {
+        !(self == other)
+    }
+}
+
 #[test]
 fn test() {
-    let mut buff = BitRingBuffer::<[u32; 8]>::new();
-    let a_1: u32 = 0b1101_0101_0101_0101;
-    let a_2: u16 = 0b11_0011;
-    let a_3: u32 = 0b111000111;
-    let a_4: u128 = u128::MAX - 123456789012345678901234567890;
+    let (a_1, a_len) = (69, 10);
+    let b_1 = true;
+    let (c_1, c_len) = (u128::MAX - 1234567890, 128);
 
-    buff.push(a_1, 32).unwrap();
-    buff.push(a_2, 6).unwrap();
-    buff.push(a_3, 9).unwrap();
-    buff.push(a_4, 128).unwrap();
+    let mut buff = BitRingBuffer::<[u64; 8]>::new();
+    buff.push(a_1, a_len).expect("a_1");
+    buff.push_bit(b_1).expect("b_1");
+    buff.push(c_1, c_len).expect("c_1");
 
-    let c_1 = buff.peek(32).unwrap();
-    let b_1 = buff.pop(32).unwrap();
-    let c_2 = buff.peek(6).unwrap();
-    let b_2 = buff.pop(6).unwrap();
-    let c_3 = buff.peek(9).unwrap();
-    let b_3 = buff.pop(9).unwrap();
-    let c_4 = buff.peek(128).unwrap();
-    let b_4 = buff.pop(128).unwrap();
+    let a_2 = buff.pop(a_len).expect("a_2");
+    let b_2 = buff.pop_bit().expect("b_2");
+    let c_2 = buff.pop(c_len).expect("c_2");
 
-    assert_eq!(buff.read_len(), 0);
+    assert!(buff.is_empty());
 
-    assert_eq!(a_1, b_1);
-    assert_eq!(a_2, b_2);
-    assert_eq!(a_3, b_3);
-    assert_eq!(a_4, b_4);
-
-    assert_eq!(a_1, c_1);
-    assert_eq!(a_2, c_2);
-    assert_eq!(a_3, c_3);
-    assert_eq!(a_4, c_4);
+    assert_eq!(a_1, a_2);
+    assert_eq!(b_1, b_2);
+    assert_eq!(c_1, c_2);
 }
