@@ -33,6 +33,10 @@ fn lane_new_mask_rev<L: Lane>(n: u16) -> L {
     L::new_zeroed().lane_not().lane_shift_left(n)
 }
 
+const fn bits_sufficient_of<T>(n: u16) -> bool {
+    n as usize <= size_of::<T>().saturating_mul(8)
+}
+
 // Buffer with head
 #[derive(Clone, Debug)]
 pub struct BitRingBuffer<B: Buffer> {
@@ -74,14 +78,14 @@ impl<B: Buffer> BitRingBuffer<B> {
         self.read_len() >= n
     }
     const fn can_read_into<Dest>(&self, n: u16) -> bool {
-        self.can_read(n) && n as usize <= size_of::<Dest>().saturating_mul(8)
+        self.can_read(n) && bits_sufficient_of::<Dest>(n)
     }
     /// Returns if you can write n bits
     pub const fn can_write(&self, n: u16) -> bool {
         self.write_len() >= n
     }
     const fn can_write_from<Src>(&self, n: u16) -> bool {
-        self.can_write(n) && n as usize <= size_of::<Src>().saturating_mul(8)
+        self.can_write(n) && bits_sufficient_of::<Src>(n)
     }
     // Get head
     const fn read_head(&self) -> u16 {
@@ -485,9 +489,9 @@ impl<B: Buffer> BitRingBuffer<B> {
                     n -= Self::BITS_PER_LANE;
                 }
 
-                let last_lane = self.read_bits(n);
-                let bytes = size_of::<B::Lane>().min(size_of::<T>() - i);
-                result.as_mut_bytes()[i..].copy_from_slice(&last_lane.as_bytes()[..bytes]);
+                let lane = self.read_bits(n);
+                let final_len = size_of::<B::Lane>().min(size_of::<T>() - i);
+                result.as_mut_bytes()[i..].copy_from_slice(&lane.as_bytes()[..final_len]);
             }
             result
         });
@@ -513,16 +517,16 @@ impl<B: Buffer> BitRingBuffer<B> {
             let mut result = T::new_zeroed();
             if n > 0 {
                 let mut i = 0;
-                let mut lane = self.read_head_lane();
+                let mut l = self.read_head_lane();
                 while n > Self::BITS_PER_LANE {
                     result.as_mut_bytes()[i..(i + size_of::<B::Lane>())]
-                        .copy_from_slice(self.read_lane_immutable(&mut lane).as_bytes());
+                        .copy_from_slice(self.read_lane_immutable(&mut l).as_bytes());
                     i += size_of::<B::Lane>();
                 }
 
-                let last_lane = self.read_bits_immutable(lane, n % Self::BITS_PER_LANE);
-                let bytes = size_of::<B::Lane>().min(size_of::<T>());
-                result.as_mut_bytes()[i..].copy_from_slice(&last_lane.as_bytes()[..bytes]);
+                let lane = self.read_bits_immutable(l, n % Self::BITS_PER_LANE);
+                let final_len = size_of::<B::Lane>().min(size_of::<T>());
+                result.as_mut_bytes()[i..].copy_from_slice(&lane.as_bytes()[..final_len]);
             }
             result
         });
@@ -579,10 +583,11 @@ impl<B: Buffer> BitRingBuffer<B> {
                     n -= Self::BITS_PER_LANE;
                 }
 
-                let mut last_lane: B::Lane = unsafe { MaybeUninit::uninit().assume_init() };
-                let bytes = size_of::<B::Lane>().min(size_of::<T>());
-                last_lane.as_mut_bytes()[..bytes].copy_from_slice(&val.as_bytes()[i..(i + bytes)]);
-                self.write_bits(n, last_lane);
+                let mut lane: B::Lane = unsafe { MaybeUninit::uninit().assume_init() };
+                let final_len = size_of::<B::Lane>().min(size_of::<T>());
+                lane.as_mut_bytes()[..final_len]
+                    .copy_from_slice(&val.as_bytes()[i..(i + final_len)]);
+                self.write_bits(n, lane);
             }
         });
 
@@ -591,49 +596,47 @@ impl<B: Buffer> BitRingBuffer<B> {
 
         result
     }
-    /// Tries to push a bit, emptying the buffer in the aligned state into f bevore pushing, if the buffer is full
-    pub fn push_bit_then<O, F: FnOnce(AlignedBuffer<B>) -> Option<O>>(
-        &mut self,
-        bit: bool,
-        f: F,
-    ) -> Option<O> {
-        let result = self
-            .is_full()
-            .then(|| f(self.take_aligned_buffer()))
-            .flatten();
-        self.write_bit(bit);
-        result
-    }
-    pub fn push_then<T, O, F: FnOnce(AlignedBuffer<B>) -> Option<O>>(
-        &mut self,
-        val: T,
-        n: u16,
-        f: F,
-    ) -> Option<O> {
-        todo!()
-    }
     /// Tries to pop a bit, refilling the buffer from an aligned state if it is empty bevore popping
-    pub fn pop_bit_then<I, F: FnOnce(I) -> AlignedBuffer<B>>(
-        &mut self,
-        input: &mut Option<I>,
-        f: F,
-    ) -> Option<bool> {
+    pub fn pop_bit_then<F: FnOnce() -> Option<AlignedBuffer<B>>>(&mut self, f: F) -> Option<bool> {
         self.is_empty()
             .then(|| {
-                input
-                    .take()
-                    .map(|input| *self = Self::from_aligned(f(input)))
+                f().map(|aligned| *self = Self::from_aligned(aligned))
                     .is_some()
             })
             .unwrap_or(true)
             .then(|| self.read_bit())
     }
-    pub fn pop_then<T, I, F: FnOnce(I) -> AlignedBuffer<B>>(
+    pub fn pop_then<
+        T: Immutable + FromBytes + IntoBytes,
+        F: FnOnce() -> Option<AlignedBuffer<B>>,
+    >(
         &mut self,
-        input: &mut Option<I>,
         n: u16,
         f: F,
     ) -> Option<T> {
+        todo!()
+    }
+    /// Tries to push a bit, emptying the buffer in the aligned state into f bevore pushing, if the buffer is full
+    pub fn push_bit_then<O, F: FnOnce(AlignedBuffer<B>) -> Option<()>>(
+        &mut self,
+        bit: bool,
+        f: F,
+    ) -> Option<()> {
+        self.is_full()
+            .then(|| f(self.take_aligned_buffer()).is_some())
+            .unwrap_or(true)
+            .then(|| self.write_bit(bit))
+    }
+    pub fn push_then<
+        T: Immutable + FromBytes + IntoBytes,
+        O,
+        F: FnOnce(AlignedBuffer<B>) -> Option<O>,
+    >(
+        &mut self,
+        val: T,
+        n: u16,
+        f: F,
+    ) -> Option<O> {
         todo!()
     }
 }
