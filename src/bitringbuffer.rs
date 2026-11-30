@@ -811,7 +811,7 @@ pub trait Buffer: Debug + Clone {
     ///
     /// let d: u16 = 765;
     /// assert_eq!(d.bit_width(), 10);
-    /// let mask_d = u16::lane_new_mask_r_len_r(10);
+    /// let mask_d = (1 << 10) - 1;
     /// buffer.set_lane_masked(1, mask_d, d);
     /// let mut e: u16 = buffer.get_lane(1) & mask_d;
     /// assert_eq!(e.trailing_ones(), 1);
