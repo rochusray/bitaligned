@@ -7,10 +7,3 @@ repository = "https://github.com/rochusray/bitalign"
 license-file = "LICENSE.md"
 keywords = ["bit", "bitstream", "no-std"]
 categories = ["no-std"]
-
-[features]
-default = ["run-extensive-tests"]
-run-extensive-tests = []
-
-[dependencies]
-zerocopy = "0.8"
