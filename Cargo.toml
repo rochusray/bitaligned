@@ -7,3 +7,7 @@ repository = "https://github.com/rochusray/bitaligned"
 license-file = "LICENSE.md"
 keywords = ["bit", "bitstream", "no-std"]
 categories = ["no-std"]
+
+[features]
+# This enables bitptr to be smaller and faster on supported plattforms like x86-64.
+platform-conditional-bitptr = []
