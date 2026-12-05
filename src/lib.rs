@@ -1,4 +1,6 @@
 #![no_std]
 
-pub mod bit;
-pub mod ptr;
+mod bit;
+pub use bit::Bit;
+mod ptr;
+pub use ptr::BitNonNull;
