@@ -146,6 +146,13 @@ impl BitAnd for Bit {
         (self.bit & rhs.bit).into()
     }
 }
+impl BitAnd<&Bit> for Bit {
+    type Output = Self;
+    #[inline(always)]
+    fn bitand(self, rhs: &Self) -> Self::Output {
+        (self.bit & rhs.bit).into()
+    }
+}
 impl BitAndAssign for Bit {
     #[inline(always)]
     fn bitand_assign(&mut self, rhs: Self) {
@@ -159,6 +166,13 @@ impl BitOr for Bit {
         (self.bit | rhs.bit).into()
     }
 }
+impl BitOr<&Bit> for Bit {
+    type Output = Self;
+    #[inline(always)]
+    fn bitor(self, rhs: &Self) -> Self::Output {
+        (self.bit | rhs.bit).into()
+    }
+}
 impl BitOrAssign for Bit {
     #[inline(always)]
     fn bitor_assign(&mut self, rhs: Self) {
@@ -169,6 +183,13 @@ impl BitXor for Bit {
     type Output = Self;
     #[inline(always)]
     fn bitxor(self, rhs: Self) -> Self::Output {
+        (self.bit ^ rhs.bit).into()
+    }
+}
+impl BitXor<&Bit> for Bit {
+    type Output = Self;
+    #[inline(always)]
+    fn bitxor(self, rhs: &Self) -> Self::Output {
         (self.bit ^ rhs.bit).into()
     }
 }
