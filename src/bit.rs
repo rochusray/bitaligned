@@ -61,7 +61,7 @@ impl Bit {
 
     #[inline(always)]
     pub const fn toggle(&mut self) {
-        self.bit.toggle();
+        self.bit = !self.bit;
     }
 }
 impl Default for Bit {
