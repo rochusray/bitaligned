@@ -1,12 +1,12 @@
 use core::ptr::NonNull;
 
-pub struct BitNonNull<T: Sized> {
+pub struct BitNonNull<T> {
     #[cfg(all(feature = "platform-conditional-bitptr", target_arch = "x86_64"))]
     x86_64: (core::num::NonZeroUsize, core::marker::PhantomData<T>),
     #[cfg(not(all(feature = "platform-conditional-bitptr", target_arch = "x86_64")))]
     fallback: (NonNull<T>, u8),
 }
-impl<T: Sized> Clone for BitNonNull<T> {
+impl<T> Clone for BitNonNull<T> {
     fn clone(&self) -> Self {
         #[cfg(all(feature = "platform-conditional-bitptr", target_arch = "x86_64"))]
         return Self {
@@ -25,8 +25,8 @@ impl<T: Sized> Clone for BitNonNull<T> {
         return self.fallback = source.fallback;
     }
 }
-impl<T: Sized> Copy for BitNonNull<T> {}
-impl<T: Sized> PartialEq for BitNonNull<T> {
+impl<T> Copy for BitNonNull<T> {}
+impl<T> PartialEq for BitNonNull<T> {
     fn eq(&self, other: &Self) -> bool {
         #[cfg(all(feature = "platform-conditional-bitptr", target_arch = "x86_64"))]
         return self.x86_64.0 == other.x86_64.0;
@@ -40,13 +40,13 @@ impl<T: Sized> PartialEq for BitNonNull<T> {
         return self.fallback.0 != other.fallback.0 || self.fallback.1 != other.fallback.1;
     }
 }
-impl<T: Sized> Eq for BitNonNull<T> {}
-impl<T: Sized> PartialOrd for BitNonNull<T> {
+impl<T> Eq for BitNonNull<T> {}
+impl<T> PartialOrd for BitNonNull<T> {
     fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
         return Some(self.cmp(other));
     }
 }
-impl<T: Sized> Ord for BitNonNull<T> {
+impl<T> Ord for BitNonNull<T> {
     fn cmp(&self, other: &Self) -> core::cmp::Ordering {
         #[cfg(all(feature = "platform-conditional-bitptr", target_arch = "x86_64"))]
         return self.x86_64.0.cmp(&other.x86_64.0);
@@ -58,7 +58,7 @@ impl<T: Sized> Ord for BitNonNull<T> {
             .then(self.fallback.1.cmp(&other.fallback.1));
     }
 }
-impl<T: Sized> BitNonNull<T> {
+impl<T> BitNonNull<T> {
     pub fn new(ptr: NonNull<T>, bit: u8) -> Self {
         assert!(bit < 8);
         #[cfg(all(feature = "platform-conditional-bitptr", target_arch = "x86_64"))]
