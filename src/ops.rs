@@ -1,25 +1,23 @@
 use crate::Bit;
 
-pub trait Owned: Sized + Clone {
-    type BitIndex: From<u8> + Into<usize>;
-
-    const BITS: Self::BitIndex;
+pub trait BitOps: Sized + Clone {
+    const BITS: u32;
 
     /// The amount of zeros, bevore the first one, counted from the most significant bit
     #[must_use]
-    fn leading_zeros(&self) -> Self::BitIndex;
+    fn leading_zeros(&self) -> u32;
     /// The amount of ones, bevore the first zero, counted from the most significant bit
     #[must_use]
-    fn leading_ones(&self) -> Self::BitIndex;
+    fn leading_ones(&self) -> u32;
     /// The amount of zeros, bevore the first one, counted from the least significant bit
     #[must_use]
-    fn trailing_zeros(&self) -> Self::BitIndex;
+    fn trailing_zeros(&self) -> u32;
     /// The amount of ones, bevore the first zero, counted from the least significant bit
     #[must_use]
-    fn trailing_ones(&self) -> Self::BitIndex;
+    fn trailing_ones(&self) -> u32;
     /// The amount of bits required, to store the value from the least significant bit
     #[must_use]
-    fn bit_width(&self) -> Self::BitIndex;
+    fn bit_width(&self) -> u32;
 
     /// Bitwise AND operation
     /// Truth table:
@@ -164,28 +162,28 @@ pub trait Owned: Sized + Clone {
 
     /// Shifts the bits to the left. If n is greater than len, this will result in a all zero slice
     #[must_use]
-    fn shift_left(self, n: Self::BitIndex) -> Self;
+    fn shift_left(self, n: u32) -> Self;
     /// Shifts the bits in place to the left. If n is greater than len, this will result in a all zero slice
     #[must_use]
-    fn shift_left_assign(&mut self, n: Self::BitIndex);
+    fn shift_left_assign(&mut self, n: u32);
     /// Shifts the bits to the right. If n is greater than len, this will result in a all zero slice
     #[must_use]
-    fn shift_right(self, n: Self::BitIndex) -> Self;
+    fn shift_right(self, n: u32) -> Self;
     /// Shifts the bits in place to the right. If n is greater than len, this will result in a all zero slice
     #[must_use]
-    fn shift_right_assign(&mut self, n: Self::BitIndex);
+    fn shift_right_assign(&mut self, n: u32);
     /// Shifts the bits to the left, wrapping the shifted bits around to the right side.
     #[must_use]
-    fn rotate_left(self, n: Self::BitIndex) -> Self;
+    fn rotate_left(self, n: u32) -> Self;
     /// Shifts the bits in place to the left, wrapping the shifted bits around to the right side.
     #[must_use]
-    fn rotate_left_assign(&mut self, n: Self::BitIndex);
+    fn rotate_left_assign(&mut self, n: u32);
     /// Shifts the bits to the right, wrapping the shifted bits around to the right side.
     #[must_use]
-    fn rotate_right(self, n: Self::BitIndex) -> Self;
+    fn rotate_right(self, n: u32) -> Self;
     /// Shifts the bits in place to the right, wrapping the shifted bits around to the right side.
     #[must_use]
-    fn rotate_right_assign(&mut self, n: Self::BitIndex);
+    fn rotate_right_assign(&mut self, n: u32);
     /// Reverses the order of bits
     #[must_use]
     fn reverse(self) -> Self;
@@ -196,30 +194,28 @@ pub trait Owned: Sized + Clone {
 
 macro_rules! impl_integer {
     ($ty:ident, $bits:expr, $uty:ident) => {
-        impl Owned for $ty {
-            type BitIndex = u8;
-
-            const BITS: u8 = $bits;
+        impl BitOps for $ty {
+            const BITS: u32 = $bits;
 
             #[inline(always)]
-            fn leading_zeros(&self) -> u8 {
-                $ty::leading_zeros(*self) as u8
+            fn leading_zeros(&self) -> u32 {
+                $ty::leading_zeros(*self)
             }
             #[inline(always)]
-            fn leading_ones(&self) -> u8 {
-                $ty::leading_ones(*self) as u8
+            fn leading_ones(&self) -> u32 {
+                $ty::leading_ones(*self)
             }
             #[inline(always)]
-            fn trailing_zeros(&self) -> u8 {
-                $ty::trailing_zeros(*self) as u8
+            fn trailing_zeros(&self) -> u32 {
+                $ty::trailing_zeros(*self)
             }
             #[inline(always)]
-            fn trailing_ones(&self) -> u8 {
-                $ty::trailing_ones(*self) as u8
+            fn trailing_ones(&self) -> u32 {
+                $ty::trailing_ones(*self)
             }
             #[inline(always)]
-            fn bit_width(&self) -> u8 {
-                $uty::bit_width(*self as $uty) as u8
+            fn bit_width(&self) -> u32 {
+                $uty::bit_width(*self as $uty)
             }
 
             #[inline(always)]
@@ -298,36 +294,36 @@ macro_rules! impl_integer {
             }
 
             #[inline(always)]
-            fn shift_left(self, n: u8) -> Self {
-                $ty::unbounded_shl(self, n as u32)
+            fn shift_left(self, n: u32) -> Self {
+                $ty::unbounded_shl(self, n)
             }
             #[inline(always)]
-            fn shift_left_assign(&mut self, n: u8) {
-                *self = $ty::unbounded_shl(*self, n as u32);
+            fn shift_left_assign(&mut self, n: u32) {
+                *self = $ty::unbounded_shl(*self, n);
             }
             #[inline(always)]
-            fn shift_right(self, n: u8) -> Self {
-                $ty::unbounded_shr(self, n as u32)
+            fn shift_right(self, n: u32) -> Self {
+                $ty::unbounded_shr(self, n)
             }
             #[inline(always)]
-            fn shift_right_assign(&mut self, n: u8) {
-                *self = $ty::unbounded_shr(*self, n as u32);
+            fn shift_right_assign(&mut self, n: u32) {
+                *self = $ty::unbounded_shr(*self, n);
             }
             #[inline(always)]
-            fn rotate_left(self, n: u8) -> Self {
-                $ty::rotate_left(self, n as u32)
+            fn rotate_left(self, n: u32) -> Self {
+                $ty::rotate_left(self, n)
             }
             #[inline(always)]
-            fn rotate_left_assign(&mut self, n: u8) {
-                *self = $ty::rotate_left(*self, n as u32);
+            fn rotate_left_assign(&mut self, n: u32) {
+                *self = $ty::rotate_left(*self, n);
             }
             #[inline(always)]
-            fn rotate_right(self, n: u8) -> Self {
-                $ty::rotate_right(self, n as u32)
+            fn rotate_right(self, n: u32) -> Self {
+                $ty::rotate_right(self, n)
             }
             #[inline(always)]
-            fn rotate_right_assign(&mut self, n: u8) {
-                *self = $ty::rotate_right(*self, n as u32);
+            fn rotate_right_assign(&mut self, n: u32) {
+                *self = $ty::rotate_right(*self, n);
             }
             #[inline(always)]
             fn reverse(self) -> Self {
@@ -350,33 +346,31 @@ impl_integer!(i64, 64, u64);
 impl_integer!(u64, 64, u64);
 impl_integer!(i128, 128, u128);
 impl_integer!(u128, 128, u128);
-impl_integer!(isize, isize::BITS as u8, usize);
-impl_integer!(usize, usize::BITS as u8, usize);
+impl_integer!(isize, isize::BITS as u32, usize);
+impl_integer!(usize, usize::BITS as u32, usize);
 
-impl Owned for bool {
-    type BitIndex = u8;
-
-    const BITS: u8 = 1;
+impl BitOps for bool {
+    const BITS: u32 = 1;
 
     #[inline(always)]
-    fn leading_zeros(&self) -> u8 {
-        (!*self) as u8
+    fn leading_zeros(&self) -> u32 {
+        (!*self) as u32
     }
     #[inline(always)]
-    fn leading_ones(&self) -> u8 {
-        *self as u8
+    fn leading_ones(&self) -> u32 {
+        *self as u32
     }
     #[inline(always)]
-    fn trailing_zeros(&self) -> u8 {
-        (!*self) as u8
+    fn trailing_zeros(&self) -> u32 {
+        (!*self) as u32
     }
     #[inline(always)]
-    fn trailing_ones(&self) -> u8 {
-        *self as u8
+    fn trailing_ones(&self) -> u32 {
+        *self as u32
     }
     #[inline(always)]
-    fn bit_width(&self) -> u8 {
-        *self as u8
+    fn bit_width(&self) -> u32 {
+        *self as u32
     }
 
     #[inline(always)]
@@ -455,33 +449,33 @@ impl Owned for bool {
     }
 
     #[inline(always)]
-    fn shift_left(self, n: u8) -> Self {
+    fn shift_left(self, n: u32) -> Self {
         (n == 0) & self
     }
     #[inline(always)]
-    fn shift_left_assign(&mut self, n: u8) {
+    fn shift_left_assign(&mut self, n: u32) {
         *self &= n == 0;
     }
     #[inline(always)]
-    fn shift_right(self, n: u8) -> Self {
+    fn shift_right(self, n: u32) -> Self {
         (n == 0) & self
     }
     #[inline(always)]
-    fn shift_right_assign(&mut self, n: u8) {
+    fn shift_right_assign(&mut self, n: u32) {
         *self &= n == 0;
     }
     #[inline(always)]
-    fn rotate_left(self, _n: u8) -> Self {
+    fn rotate_left(self, _n: u32) -> Self {
         self
     }
     #[inline(always)]
-    fn rotate_left_assign(&mut self, _n: u8) {}
+    fn rotate_left_assign(&mut self, _n: u32) {}
     #[inline(always)]
-    fn rotate_right(self, _n: u8) -> Self {
+    fn rotate_right(self, _n: u32) -> Self {
         self
     }
     #[inline(always)]
-    fn rotate_right_assign(&mut self, _n: u8) {}
+    fn rotate_right_assign(&mut self, _n: u32) {}
     #[inline(always)]
     fn reverse(self) -> Self {
         self
@@ -489,30 +483,28 @@ impl Owned for bool {
     #[inline(always)]
     fn reverse_assign(&mut self) {}
 }
-impl Owned for Bit {
-    type BitIndex = u8;
-
-    const BITS: u8 = 1;
+impl BitOps for Bit {
+    const BITS: u32 = 1;
 
     #[inline(always)]
-    fn leading_zeros(&self) -> u8 {
-        self.is_0() as u8
+    fn leading_zeros(&self) -> u32 {
+        self.is_0() as u32
     }
     #[inline(always)]
-    fn leading_ones(&self) -> u8 {
-        self.is_1() as u8
+    fn leading_ones(&self) -> u32 {
+        self.is_1() as u32
     }
     #[inline(always)]
-    fn trailing_zeros(&self) -> u8 {
-        self.is_0() as u8
+    fn trailing_zeros(&self) -> u32 {
+        self.is_0() as u32
     }
     #[inline(always)]
-    fn trailing_ones(&self) -> u8 {
-        self.is_1() as u8
+    fn trailing_ones(&self) -> u32 {
+        self.is_1() as u32
     }
     #[inline(always)]
-    fn bit_width(&self) -> u8 {
-        self.is_1() as u8
+    fn bit_width(&self) -> u32 {
+        self.is_1() as u32
     }
 
     #[inline(always)]
@@ -591,33 +583,33 @@ impl Owned for Bit {
     }
 
     #[inline(always)]
-    fn shift_left(self, n: u8) -> Self {
+    fn shift_left(self, n: u32) -> Self {
         Bit::new(n == 0) & self
     }
     #[inline(always)]
-    fn shift_left_assign(&mut self, n: u8) {
+    fn shift_left_assign(&mut self, n: u32) {
         *self &= n == 0;
     }
     #[inline(always)]
-    fn shift_right(self, n: u8) -> Self {
+    fn shift_right(self, n: u32) -> Self {
         Bit::new(n == 0) & self
     }
     #[inline(always)]
-    fn shift_right_assign(&mut self, n: u8) {
+    fn shift_right_assign(&mut self, n: u32) {
         *self &= n == 0;
     }
     #[inline(always)]
-    fn rotate_left(self, _n: u8) -> Self {
+    fn rotate_left(self, _n: u32) -> Self {
         self
     }
     #[inline(always)]
-    fn rotate_left_assign(&mut self, _n: u8) {}
+    fn rotate_left_assign(&mut self, _n: u32) {}
     #[inline(always)]
-    fn rotate_right(self, _n: u8) -> Self {
+    fn rotate_right(self, _n: u32) -> Self {
         self
     }
     #[inline(always)]
-    fn rotate_right_assign(&mut self, _n: u8) {}
+    fn rotate_right_assign(&mut self, _n: u32) {}
     #[inline(always)]
     fn reverse(self) -> Self {
         self
