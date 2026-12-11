@@ -2,11 +2,6 @@ use crate::Bit;
 
 mod primitives;
 
-#[inline]
-fn panic_index_out_of_bounds() -> ! {
-    panic!("Index out of bounds")
-}
-
 pub trait BitOps: Sized + Clone {
     /// The amount of zeros, bevore the first one, counted from the most significant bit
     #[must_use]
@@ -246,11 +241,4 @@ pub trait BitOps: Sized + Clone {
     fn reverse_assign(&mut self) {
         *self = self.clone().reverse();
     }
-
-    // Reads the bit at i, panicing if the index is out of bounds
-    #[must_use]
-    fn read_bit(&self, i: u32) -> Bit;
-    // Reads the bit at i, panicing if the index is out of bounds
-    #[must_use]
-    fn write_bit(&mut self, i: u32, bit: Bit);
 }

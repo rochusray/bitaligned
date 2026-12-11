@@ -123,28 +123,6 @@ macro_rules! impl_integer {
             fn reverse(self) -> Self {
                 $ty::reverse_bits(self)
             }
-
-            #[inline]
-            fn read_bit(&self, i: u32) -> Bit {
-                if i >= $ty::BITS {
-                    crate::ops::panic_index_out_of_bounds();
-                } else {
-                    Bit::new((unsafe { $ty::unchecked_shr(*self, i) } as u8 & 1) == 1)
-                }
-            }
-            #[inline]
-            fn write_bit(&mut self, i: u32, bit: Bit) {
-                if i >= $ty::BITS {
-                    crate::ops::panic_index_out_of_bounds();
-                } else {
-                    let mask = unsafe { $ty::unchecked_shl(1, i) };
-                    if bit.is_1() {
-                        self.or_assign(&mask);
-                    } else {
-                        self.andn_assign(&mask);
-                    }
-                }
-            }
         }
     };
 }
@@ -300,23 +278,6 @@ impl BitOps for bool {
     }
     #[inline(always)]
     fn reverse_assign(&mut self) {}
-
-    #[inline(always)]
-    fn read_bit(&self, i: u32) -> Bit {
-        if i > 0 {
-            crate::ops::panic_index_out_of_bounds();
-        } else {
-            Bit::new(*self)
-        }
-    }
-    #[inline(always)]
-    fn write_bit(&mut self, i: u32, bit: Bit) {
-        if i > 0 {
-            crate::ops::panic_index_out_of_bounds();
-        } else {
-            *self = bit.is_1();
-        }
-    }
 }
 impl BitOps for Bit {
     #[inline(always)]
@@ -457,21 +418,4 @@ impl BitOps for Bit {
     }
     #[inline(always)]
     fn reverse_assign(&mut self) {}
-
-    #[inline(always)]
-    fn read_bit(&self, i: u32) -> Bit {
-        if i > 0 {
-            crate::ops::panic_index_out_of_bounds();
-        } else {
-            *self
-        }
-    }
-    #[inline(always)]
-    fn write_bit(&mut self, i: u32, bit: Bit) {
-        if i > 0 {
-            crate::ops::panic_index_out_of_bounds();
-        } else {
-            *self = bit;
-        }
-    }
 }
