@@ -1,10 +1,8 @@
 use crate::{Bit, ops::BitOps};
 
 macro_rules! impl_integer {
-    ($ty:ident, $bits:expr, $uty:ident) => {
+    ($ty:ident, $uty:ident) => {
         impl BitOps for $ty {
-            const BITS: u32 = $bits;
-
             #[inline(always)]
             fn leading_zeros(&self) -> u32 {
                 $ty::leading_zeros(*self)
@@ -128,22 +126,20 @@ macro_rules! impl_integer {
         }
     };
 }
-impl_integer!(i8, 8, u8);
-impl_integer!(u8, 8, u8);
-impl_integer!(i16, 16, u16);
-impl_integer!(u16, 16, u16);
-impl_integer!(i32, 32, u32);
-impl_integer!(u32, 32, u32);
-impl_integer!(i64, 64, u64);
-impl_integer!(u64, 64, u64);
-impl_integer!(i128, 128, u128);
-impl_integer!(u128, 128, u128);
-impl_integer!(isize, isize::BITS as u32, usize);
-impl_integer!(usize, usize::BITS as u32, usize);
+impl_integer!(i8, u8);
+impl_integer!(u8, u8);
+impl_integer!(i16, u16);
+impl_integer!(u16, u16);
+impl_integer!(i32, u32);
+impl_integer!(u32, u32);
+impl_integer!(i64, u64);
+impl_integer!(u64, u64);
+impl_integer!(i128, u128);
+impl_integer!(u128, u128);
+impl_integer!(isize, usize);
+impl_integer!(usize, usize);
 
 impl BitOps for bool {
-    const BITS: u32 = 1;
-
     #[inline(always)]
     fn leading_zeros(&self) -> u32 {
         self.count_zeros()
@@ -284,8 +280,6 @@ impl BitOps for bool {
     fn reverse_assign(&mut self) {}
 }
 impl BitOps for Bit {
-    const BITS: u32 = 1;
-
     #[inline(always)]
     fn leading_zeros(&self) -> u32 {
         self.count_zeros()

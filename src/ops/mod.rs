@@ -1,8 +1,6 @@
 mod primitives;
 
 pub trait BitOps: Sized + Clone {
-    const BITS: u32;
-
     /// The amount of zeros, bevore the first one, counted from the most significant bit
     #[must_use]
     fn leading_zeros(&self) -> u32;
@@ -17,10 +15,7 @@ pub trait BitOps: Sized + Clone {
     fn trailing_ones(&self) -> u32;
     /// The amount of bits required, to store the value from the least significant bit
     #[must_use]
-    #[inline(always)]
-    fn bit_width(&self) -> u32 {
-        Self::BITS - self.leading_zeros()
-    }
+    fn bit_width(&self) -> u32;
     /// The amount of bits set to zero
     #[must_use]
     fn count_zeros(&self) -> u32;
