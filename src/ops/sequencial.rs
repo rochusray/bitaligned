@@ -1,6 +1,10 @@
 use crate::ops::Bitwise;
 
 pub trait Sequencial: Bitwise {
+    /// The length of bits
+    #[must_use]
+    fn bits(&self) -> u32;
+
     /// The amount of zeros, bevore the first one, counted from the most significant bit
     #[must_use]
     fn leading_zeros(&self) -> u32;

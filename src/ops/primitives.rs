@@ -79,6 +79,11 @@ macro_rules! impl_integer {
         }
         impl Sequencial for $ty {
             #[inline(always)]
+            fn bits(&self) -> u32 {
+                size_of::<$ty>() as u32
+            }
+
+            #[inline(always)]
             fn leading_zeros(&self) -> u32 {
                 $ty::leading_zeros(*self)
             }
@@ -221,6 +226,11 @@ impl Bitwise for bool {
 }
 impl Sequencial for bool {
     #[inline(always)]
+    fn bits(&self) -> u32 {
+        1
+    }
+
+    #[inline(always)]
     fn leading_zeros(&self) -> u32 {
         self.count_zeros()
     }
@@ -361,6 +371,11 @@ impl Bitwise for Bit {
     }
 }
 impl Sequencial for Bit {
+    #[inline(always)]
+    fn bits(&self) -> u32 {
+        1
+    }
+
     #[inline(always)]
     fn leading_zeros(&self) -> u32 {
         self.count_zeros()
