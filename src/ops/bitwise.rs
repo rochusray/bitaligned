@@ -1,0 +1,177 @@
+pub trait Bitwise: Sized + Clone {
+    /// Bitwise AND operation
+    /// Truth table:
+    /// - `0, 0 -> 0`
+    /// - `0, 1 -> 0`
+    /// - `1, 0 -> 0`
+    /// - `1, 1 -> 1`
+    #[must_use]
+    fn and(self, other: &Self) -> Self;
+    /// Bitwise in place AND operation
+    /// Truth table:
+    /// - `0, 0 -> 0`
+    /// - `0, 1 -> 0`
+    /// - `1, 0 -> 0`
+    /// - `1, 1 -> 1`
+    #[inline]
+    fn and_assign(&mut self, other: &Self) {
+        *self = self.clone().and(other);
+    }
+    /// Bitwise NAND operation
+    /// Truth table:
+    /// - `0, 0 -> 1`
+    /// - `0, 1 -> 1`
+    /// - `1, 0 -> 1`
+    /// - `1, 1 -> 0`
+    #[must_use]
+    #[inline]
+    fn nand(self, other: &Self) -> Self {
+        self.and(other).not()
+    }
+    /// Bitwise in place NAND operation
+    /// Truth table:
+    /// - `0, 0 -> 1`
+    /// - `0, 1 -> 1`
+    /// - `1, 0 -> 1`
+    /// - `1, 1 -> 0`
+    #[inline]
+    fn nand_assign(&mut self, other: &Self) {
+        self.and_assign(other);
+        self.not_assign();
+    }
+    /// Bitwise ANDN operation
+    /// Truth table:
+    /// - `0, 0 -> 0`
+    /// - `0, 1 -> 0`
+    /// - `1, 0 -> 1`
+    /// - `1, 1 -> 0`
+    #[must_use]
+    #[inline]
+    fn andn(self, other: &Self) -> Self {
+        self.and(&other.clone().not())
+    }
+    /// Bitwise in place ANDN operation
+    /// Truth table:
+    /// - `0, 0 -> 0`
+    /// - `0, 1 -> 0`
+    /// - `1, 0 -> 1`
+    /// - `1, 1 -> 0`
+    fn andn_assign(&mut self, other: &Self) {
+        self.and_assign(&other.clone().not());
+    }
+    /// Bitwise OR operation
+    /// Truth table:
+    /// - `0, 0 -> 0`
+    /// - `0, 1 -> 1`
+    /// - `1, 0 -> 1`
+    /// - `1, 1 -> 1`
+    #[must_use]
+    fn or(self, other: &Self) -> Self;
+    /// Bitwise in place OR operation
+    /// Truth table:
+    /// - `0, 0 -> 0`
+    /// - `0, 1 -> 1`
+    /// - `1, 0 -> 1`
+    /// - `1, 1 -> 1`
+    #[inline]
+    fn or_assign(&mut self, other: &Self) {
+        *self = self.clone().or(other);
+    }
+    /// Bitwise NOR operation
+    /// Truth table:
+    /// - `0, 0 -> 1`
+    /// - `0, 1 -> 0`
+    /// - `1, 0 -> 0`
+    /// - `1, 1 -> 0`
+    #[must_use]
+    #[inline]
+    fn nor(self, other: &Self) -> Self {
+        self.or(other).not()
+    }
+    /// Bitwise in place ORN operation
+    /// Truth table:
+    /// - `0, 0 -> 1`
+    /// - `0, 1 -> 0`
+    /// - `1, 0 -> 1`
+    /// - `1, 1 -> 1`
+    #[inline]
+    fn nor_assign(&mut self, other: &Self) {
+        self.or_assign(other);
+        self.not_assign();
+    }
+    /// Bitwise ORN operation
+    /// Truth table:
+    /// - `0, 0 -> 1`
+    /// - `0, 1 -> 0`
+    /// - `1, 0 -> 1`
+    /// - `1, 1 -> 1`
+    #[must_use]
+    #[inline]
+    fn orn(self, other: &Self) -> Self {
+        self.or(&other.clone().not())
+    }
+    /// Bitwise in place XOR operation
+    /// Truth table:
+    /// - `0, 0 -> 1`
+    /// - `0, 1 -> 0`
+    /// - `1, 0 -> 1`
+    /// - `1, 1 -> 1`
+    #[inline]
+    fn orn_assign(&mut self, other: &Self) {
+        self.or_assign(&other.clone().not());
+    }
+    /// Bitwise XOR operation
+    /// Truth table:
+    /// - `0, 0 -> 0`
+    /// - `0, 1 -> 1`
+    /// - `1, 0 -> 1`
+    /// - `1, 1 -> 0`
+    #[must_use]
+    fn xor(self, other: &Self) -> Self;
+    /// Bitwise in place XOR operation
+    /// Truth table:
+    /// - `0, 0 -> 0`
+    /// - `0, 1 -> 1`
+    /// - `1, 0 -> 1`
+    /// - `1, 1 -> 0`
+    #[inline]
+    fn xor_assign(&mut self, other: &Self) {
+        *self = self.clone().xor(other);
+    }
+    /// Bitwise XNOR operation
+    /// Truth table:
+    /// - `0, 0 -> 1`
+    /// - `0, 1 -> 0`
+    /// - `1, 0 -> 0`
+    /// - `1, 1 -> 1`
+    #[must_use]
+    #[inline]
+    fn xnor(self, other: &Self) -> Self {
+        self.xor(other).not()
+    }
+    /// Bitwise in place XNOR operation
+    /// Truth table:
+    /// - `0, 0 -> 1`
+    /// - `0, 1 -> 0`
+    /// - `1, 0 -> 0`
+    /// - `1, 1 -> 1`
+    #[inline]
+    fn xnor_assign(&mut self, other: &Self) {
+        self.xor_assign(other);
+        self.not_assign();
+    }
+    /// Bitwise NOT operation
+    /// Truth table:
+    /// - `0 -> 1`
+    /// - `1 -> 0`
+    #[must_use]
+    fn not(self) -> Self;
+    /// Bitwise in place NOT operation
+    /// Truth table:
+    /// - `0 -> 1`
+    /// - `1 -> 0`
+    #[inline]
+    fn not_assign(&mut self) {
+        *self = self.clone().not();
+    }
+}

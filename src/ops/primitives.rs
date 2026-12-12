@@ -1,37 +1,11 @@
-use crate::{Bit, ops::BitOps};
+use crate::{
+    Bit,
+    ops::{Bitwise, Sequencial},
+};
 
 macro_rules! impl_integer {
     ($ty:ident, $uty:ident) => {
-        impl BitOps for $ty {
-            #[inline(always)]
-            fn leading_zeros(&self) -> u32 {
-                $ty::leading_zeros(*self)
-            }
-            #[inline(always)]
-            fn leading_ones(&self) -> u32 {
-                $ty::leading_ones(*self)
-            }
-            #[inline(always)]
-            fn trailing_zeros(&self) -> u32 {
-                $ty::trailing_zeros(*self)
-            }
-            #[inline(always)]
-            fn trailing_ones(&self) -> u32 {
-                $ty::trailing_ones(*self)
-            }
-            #[inline(always)]
-            fn bit_width(&self) -> u32 {
-                $uty::bit_width(*self as $uty)
-            }
-            #[inline(always)]
-            fn count_zeros(&self) -> u32 {
-                $ty::count_zeros(*self)
-            }
-            #[inline(always)]
-            fn count_ones(&self) -> u32 {
-                $ty::count_ones(*self)
-            }
-
+        impl Bitwise for $ty {
             #[inline(always)]
             fn and(self, other: &Self) -> Self {
                 self & *other
@@ -102,6 +76,36 @@ macro_rules! impl_integer {
             fn not(self) -> Self {
                 !self
             }
+        }
+        impl Sequencial for $ty {
+            #[inline(always)]
+            fn leading_zeros(&self) -> u32 {
+                $ty::leading_zeros(*self)
+            }
+            #[inline(always)]
+            fn leading_ones(&self) -> u32 {
+                $ty::leading_ones(*self)
+            }
+            #[inline(always)]
+            fn trailing_zeros(&self) -> u32 {
+                $ty::trailing_zeros(*self)
+            }
+            #[inline(always)]
+            fn trailing_ones(&self) -> u32 {
+                $ty::trailing_ones(*self)
+            }
+            #[inline(always)]
+            fn bit_width(&self) -> u32 {
+                $uty::bit_width(*self as $uty)
+            }
+            #[inline(always)]
+            fn count_zeros(&self) -> u32 {
+                $ty::count_zeros(*self)
+            }
+            #[inline(always)]
+            fn count_ones(&self) -> u32 {
+                $ty::count_ones(*self)
+            }
 
             #[inline(always)]
             fn shift_left(self, n: u32) -> Self {
@@ -139,36 +143,7 @@ impl_integer!(u128, u128);
 impl_integer!(isize, usize);
 impl_integer!(usize, usize);
 
-impl BitOps for bool {
-    #[inline(always)]
-    fn leading_zeros(&self) -> u32 {
-        self.count_zeros()
-    }
-    #[inline(always)]
-    fn leading_ones(&self) -> u32 {
-        self.count_ones()
-    }
-    #[inline(always)]
-    fn trailing_zeros(&self) -> u32 {
-        self.count_zeros()
-    }
-    #[inline(always)]
-    fn trailing_ones(&self) -> u32 {
-        self.count_ones()
-    }
-    #[inline(always)]
-    fn bit_width(&self) -> u32 {
-        self.count_ones()
-    }
-    #[inline(always)]
-    fn count_zeros(&self) -> u32 {
-        !(*self) as u32
-    }
-    #[inline(always)]
-    fn count_ones(&self) -> u32 {
-        *self as u32
-    }
-
+impl Bitwise for bool {
     #[inline(always)]
     fn and(self, other: &Self) -> Self {
         self & *other
@@ -242,6 +217,36 @@ impl BitOps for bool {
     #[inline(always)]
     fn not_assign(&mut self) {
         *self = !*self;
+    }
+}
+impl Sequencial for bool {
+    #[inline(always)]
+    fn leading_zeros(&self) -> u32 {
+        self.count_zeros()
+    }
+    #[inline(always)]
+    fn leading_ones(&self) -> u32 {
+        self.count_ones()
+    }
+    #[inline(always)]
+    fn trailing_zeros(&self) -> u32 {
+        self.count_zeros()
+    }
+    #[inline(always)]
+    fn trailing_ones(&self) -> u32 {
+        self.count_ones()
+    }
+    #[inline(always)]
+    fn bit_width(&self) -> u32 {
+        self.count_ones()
+    }
+    #[inline(always)]
+    fn count_zeros(&self) -> u32 {
+        !(*self) as u32
+    }
+    #[inline(always)]
+    fn count_ones(&self) -> u32 {
+        *self as u32
     }
 
     #[inline(always)]
@@ -279,36 +284,7 @@ impl BitOps for bool {
     #[inline(always)]
     fn reverse_assign(&mut self) {}
 }
-impl BitOps for Bit {
-    #[inline(always)]
-    fn leading_zeros(&self) -> u32 {
-        self.count_zeros()
-    }
-    #[inline(always)]
-    fn leading_ones(&self) -> u32 {
-        self.count_ones()
-    }
-    #[inline(always)]
-    fn trailing_zeros(&self) -> u32 {
-        self.count_zeros()
-    }
-    #[inline(always)]
-    fn trailing_ones(&self) -> u32 {
-        self.count_ones()
-    }
-    #[inline(always)]
-    fn bit_width(&self) -> u32 {
-        self.count_ones()
-    }
-    #[inline(always)]
-    fn count_zeros(&self) -> u32 {
-        self.is_0() as u32
-    }
-    #[inline(always)]
-    fn count_ones(&self) -> u32 {
-        self.is_1() as u32
-    }
-
+impl Bitwise for Bit {
     #[inline(always)]
     fn and(self, other: &Self) -> Self {
         self & *other
@@ -382,6 +358,36 @@ impl BitOps for Bit {
     #[inline(always)]
     fn not_assign(&mut self) {
         *self = !*self;
+    }
+}
+impl Sequencial for Bit {
+    #[inline(always)]
+    fn leading_zeros(&self) -> u32 {
+        self.count_zeros()
+    }
+    #[inline(always)]
+    fn leading_ones(&self) -> u32 {
+        self.count_ones()
+    }
+    #[inline(always)]
+    fn trailing_zeros(&self) -> u32 {
+        self.count_zeros()
+    }
+    #[inline(always)]
+    fn trailing_ones(&self) -> u32 {
+        self.count_ones()
+    }
+    #[inline(always)]
+    fn bit_width(&self) -> u32 {
+        self.count_ones()
+    }
+    #[inline(always)]
+    fn count_zeros(&self) -> u32 {
+        self.is_0() as u32
+    }
+    #[inline(always)]
+    fn count_ones(&self) -> u32 {
+        self.is_1() as u32
     }
 
     #[inline(always)]
