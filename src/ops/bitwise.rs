@@ -174,4 +174,21 @@ pub trait Bitwise: Sized + Clone {
     fn not_assign(&mut self) {
         *self = self.clone().not();
     }
+
+    /// Bitwise multiplexer operation
+    /// For every bit (n), it will return selfₙ if selectₙ is 0, or otherₙ if selectₙ is 1
+    /// This is equivalent to (self & !select) | (other & select)
+    #[must_use]
+    fn mux(self, other: &Self, select: &Self) -> Self {
+        self.clone().xor(&self.xor(other).and(select))
+    }
+    /// Bitwise in place multiplexer operation
+    /// For every bit (n), it will set selfₙ to otherₙ if selectₙ is 1
+    /// This is equivalent to self = (self & !select) | (other & select);
+    fn mux_assign(&mut self, other: &Self, select: &Self) {
+        let mut other = other.clone();
+        other.xor_assign(self);
+        other.and_assign(select);
+        self.xor_assign(&other);
+    }
 }
