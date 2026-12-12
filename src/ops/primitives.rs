@@ -1,6 +1,6 @@
 use crate::{
     Bit,
-    ops::{Bitwise, Sequencial},
+    ops::{BitIndex, Bitwise, Sequencial, panic_index_out_of_bounds},
 };
 
 macro_rules! impl_integer {
@@ -133,6 +133,28 @@ macro_rules! impl_integer {
                 $ty::reverse_bits(self)
             }
         }
+        impl BitIndex for $ty {
+            #[inline]
+            fn read_bit(&self, index: u32) -> Bit {
+                panic_index_out_of_bounds(index, $ty::BITS);
+                Bit::new((*self >> index) as u8 & 1 != 0)
+            }
+            #[inline]
+            fn write_bit(&mut self, index: u32, bit: Bit) {
+                panic_index_out_of_bounds(index, $ty::BITS);
+                self.mux_assign(&(<Bit as Into<$ty>>::into(bit) << index), &(1 << index));
+            }
+            #[inline]
+            fn unset_bit(&mut self, index: u32) {
+                panic_index_out_of_bounds(index, $ty::BITS);
+                self.andn_assign(&(1 << index));
+            }
+            #[inline]
+            fn set_bit(&mut self, index: u32) {
+                panic_index_out_of_bounds(index, $ty::BITS);
+                self.or_assign(&(1 << index));
+            }
+        }
     };
 }
 impl_integer!(i8, u8);
@@ -223,6 +245,18 @@ impl Bitwise for bool {
     fn not_assign(&mut self) {
         *self = !*self;
     }
+
+    #[inline(always)]
+    fn mux(mut self, other: &Self, select: &Self) -> Self {
+        self.mux_assign(other, select);
+        self
+    }
+    #[inline(always)]
+    fn mux_assign(&mut self, other: &Self, select: &Self) {
+        if *select {
+            *self = *other;
+        }
+    }
 }
 impl Sequencial for bool {
     #[inline(always)]
@@ -293,6 +327,18 @@ impl Sequencial for bool {
     }
     #[inline(always)]
     fn reverse_assign(&mut self) {}
+}
+impl BitIndex for bool {
+    #[inline]
+    fn read_bit(&self, index: u32) -> Bit {
+        panic_index_out_of_bounds(index, 1);
+        Bit::new(*self)
+    }
+    #[inline]
+    fn write_bit(&mut self, index: u32, bit: Bit) {
+        panic_index_out_of_bounds(index, 1);
+        *self = bit.is_1();
+    }
 }
 impl Bitwise for Bit {
     #[inline(always)]
@@ -369,6 +415,18 @@ impl Bitwise for Bit {
     fn not_assign(&mut self) {
         *self = !*self;
     }
+
+    #[inline(always)]
+    fn mux(mut self, other: &Self, select: &Self) -> Self {
+        self.mux_assign(other, select);
+        self
+    }
+    #[inline(always)]
+    fn mux_assign(&mut self, other: &Self, select: &Self) {
+        if select.is_1() {
+            *self = *other;
+        }
+    }
 }
 impl Sequencial for Bit {
     #[inline(always)]
@@ -439,6 +497,18 @@ impl Sequencial for Bit {
     }
     #[inline(always)]
     fn reverse_assign(&mut self) {}
+}
+impl BitIndex for Bit {
+    #[inline]
+    fn read_bit(&self, index: u32) -> Bit {
+        panic_index_out_of_bounds(index, 1);
+        *self
+    }
+    #[inline]
+    fn write_bit(&mut self, index: u32, bit: Bit) {
+        panic_index_out_of_bounds(index, 1);
+        *self = bit;
+    }
 }
 
 impl<T: Bitwise + Copy, const N: usize> Bitwise for [T; N] {
