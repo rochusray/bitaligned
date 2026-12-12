@@ -440,3 +440,123 @@ impl Sequencial for Bit {
     #[inline(always)]
     fn reverse_assign(&mut self) {}
 }
+
+impl<T: Bitwise + Copy, const N: usize> Bitwise for [T; N] {
+    #[inline]
+    fn and(mut self, other: &Self) -> Self {
+        for i in 0..N {
+            self[i] = self[i].and(&other[i]);
+        }
+        self
+    }
+    #[inline]
+    fn and_assign(&mut self, other: &Self) {
+        for i in 0..N {
+            self[i].and_assign(&other[i]);
+        }
+    }
+    #[inline]
+    fn nand(mut self, other: &Self) -> Self {
+        for i in 0..N {
+            self[i] = self[i].nand(&other[i]);
+        }
+        self
+    }
+    #[inline]
+    fn nand_assign(&mut self, other: &Self) {
+        for i in 0..N {
+            self[i].nand_assign(&other[i]);
+        }
+    }
+    #[inline]
+    fn andn(mut self, other: &Self) -> Self {
+        for i in 0..N {
+            self[i] = self[i].andn(&other[i]);
+        }
+        self
+    }
+    #[inline]
+    fn andn_assign(&mut self, other: &Self) {
+        for i in 0..N {
+            self[i].andn_assign(&other[i]);
+        }
+    }
+    #[inline]
+    fn or(mut self, other: &Self) -> Self {
+        for i in 0..N {
+            self[i] = self[i].or(&other[i]);
+        }
+        self
+    }
+    #[inline]
+    fn or_assign(&mut self, other: &Self) {
+        for i in 0..N {
+            self[i].or_assign(&other[i]);
+        }
+    }
+    #[inline]
+    fn nor(mut self, other: &Self) -> Self {
+        for i in 0..N {
+            self[i] = self[i].nor(&other[i]);
+        }
+        self
+    }
+    #[inline]
+    fn nor_assign(&mut self, other: &Self) {
+        for i in 0..N {
+            self[i].nor_assign(&other[i]);
+        }
+    }
+    #[inline]
+    fn orn(mut self, other: &Self) -> Self {
+        for i in 0..N {
+            self[i] = self[i].orn(&other[i]);
+        }
+        self
+    }
+    #[inline]
+    fn orn_assign(&mut self, other: &Self) {
+        for i in 0..N {
+            self[i].orn_assign(&other[i]);
+        }
+    }
+    #[inline]
+    fn xor(mut self, other: &Self) -> Self {
+        for i in 0..N {
+            self[i] = self[i].xor(&other[i]);
+        }
+        self
+    }
+    #[inline]
+    fn xor_assign(&mut self, other: &Self) {
+        for i in 0..N {
+            self[i].xor_assign(&other[i]);
+        }
+    }
+    #[inline]
+    fn xnor(mut self, other: &Self) -> Self {
+        for i in 0..N {
+            self[i] = self[i].xnor(&other[i]);
+        }
+        self
+    }
+    #[inline]
+    fn xnor_assign(&mut self, other: &Self) {
+        for i in 0..N {
+            self[i].xnor_assign(&other[i]);
+        }
+    }
+    #[inline]
+    fn not(mut self) -> Self {
+        for i in 0..N {
+            self[i] = self[i].not();
+        }
+        self
+    }
+    #[inline]
+    fn not_assign(&mut self) {
+        for i in 0..N {
+            self[i].not_assign();
+        }
+    }
+}
