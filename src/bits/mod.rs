@@ -25,6 +25,23 @@ impl<'a, T, const REV: bool> Bits<'a, T, REV> {
         self.len == 0
     }
 }
+impl<'a, T: BitSized, const REV: bool> Bits<'a, T, REV> {
+    #[inline]
+    pub fn new(src: &'a T, start: u32, len: u32) -> Option<Self> {
+        start
+            .checked_add(len)
+            .and_then(|end| (end <= T::BITS).then(|| Self { src, start, len }))
+    }
+    #[inline(always)]
+    pub fn new_full(src: &'a T) -> Self {
+        Self {
+            src,
+            start: 0,
+            len: T::BITS,
+        }
+    }
+}
+
 impl<'a, T> Bits<'a, T, false> {
     #[inline(always)]
     pub fn reverse(self) -> Bits<'a, T, true> {
@@ -45,22 +62,7 @@ impl<'a, T> Bits<'a, T, true> {
         }
     }
 }
-impl<'a, T: BitSized, const REV: bool> Bits<'a, T, REV> {
-    #[inline]
-    pub fn new(src: &'a T, start: u32, len: u32) -> Option<Self> {
-        start
-            .checked_add(len)
-            .and_then(|end| (end <= T::BITS).then(|| Self { src, start, len }))
-    }
-    #[inline(always)]
-    pub fn new_full(src: &'a T) -> Self {
-        Self {
-            src,
-            start: 0,
-            len: T::BITS,
-        }
-    }
-}
+
 impl<'a, T, const REV: bool> IntoIterator for Bits<'a, T, REV> {
     type IntoIter = BitIterator<'a, T, REV>;
     type Item = Bit;
