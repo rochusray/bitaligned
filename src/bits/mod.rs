@@ -6,12 +6,12 @@ mod iter;
 pub use iter::BitIterator;
 
 #[derive(Clone, Copy)]
-pub struct Bits<'a, T: Sized> {
+pub struct Bits<'a, T> {
     src: &'a T,
     offset: u32,
     len: u32,
 }
-impl<'a, T: Sized> Bits<'a, T> {
+impl<'a, T> Bits<'a, T> {
     #[inline(always)]
     pub unsafe fn new_unchecked(src: &'a T, offset: u32, len: u32) -> Self {
         Self { src, offset, len }
@@ -41,7 +41,7 @@ impl<'a, T: BitSized> Bits<'a, T> {
         }
     }
 }
-impl<'a, T: Sized> IntoIterator for Bits<'a, T> {
+impl<'a, T> IntoIterator for Bits<'a, T> {
     type IntoIter = BitIterator<'a, T>;
     type Item = Bit;
 
@@ -56,7 +56,7 @@ pub struct MutBits<'a, T: Sized> {
     offset: u32,
     len: u32,
 }
-impl<'a, T: Sized> MutBits<'a, T> {
+impl<'a, T> MutBits<'a, T> {
     #[inline(always)]
     pub unsafe fn new_unchecked(src: &'a mut T, offset: u32, len: u32) -> Self {
         Self { src, offset, len }
@@ -83,7 +83,7 @@ impl<'a, T: BitSized> MutBits<'a, T> {
         }
     }
 }
-impl<'a, T: Sized> IntoIterator for MutBits<'a, T> {
+impl<'a, T> IntoIterator for MutBits<'a, T> {
     type IntoIter = BitIterator<'a, T>;
     type Item = Bit;
 
