@@ -1,4 +1,4 @@
-use crate::{Bit, sized::BitSized};
+use crate::sized::BitSized;
 
 mod as_bits;
 pub use as_bits::AsBits;
@@ -17,11 +17,11 @@ impl<'a, T, const REV: bool> Bits<'a, T, REV> {
         Self { src, start, len }
     }
     #[inline(always)]
-    pub fn len(self) -> u32 {
+    pub fn len(&self) -> u32 {
         self.len
     }
     #[inline(always)]
-    pub fn is_empty(self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.len == 0
     }
 }
@@ -47,7 +47,7 @@ impl<'a, T> Bits<'a, T, false> {
     pub fn reverse(self) -> Bits<'a, T, true> {
         Bits {
             src: self.src,
-            start: self.start + self.len,
+            start: self.start,
             len: self.len,
         }
     }
@@ -57,18 +57,8 @@ impl<'a, T> Bits<'a, T, true> {
     pub fn reverse(self) -> Bits<'a, T, false> {
         Bits {
             src: self.src,
-            start: self.start - self.len,
+            start: self.start,
             len: self.len,
         }
-    }
-}
-
-impl<'a, T, const REV: bool> IntoIterator for Bits<'a, T, REV> {
-    type IntoIter = BitIterator<'a, T, REV>;
-    type Item = Bit;
-
-    #[inline(always)]
-    fn into_iter(self) -> Self::IntoIter {
-        BitIterator { bits: self }
     }
 }
