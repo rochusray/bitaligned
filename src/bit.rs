@@ -4,6 +4,8 @@ use core::{
     ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, Mul, MulAssign, Not},
 };
 
+use crate::ops::Bitwise;
+
 #[repr(transparent)]
 pub struct Bit {
     bit: bool,
@@ -26,12 +28,9 @@ impl Bit {
         !self.bit
     }
 
-    pub fn splat<T>(self) -> T
-    where
-        T: Not<Output = T>,
-    {
+    pub fn splat<T: Bitwise>(self) -> T {
         if self.is_1() {
-            !unsafe { core::mem::zeroed() }
+            T::not(unsafe { core::mem::zeroed() })
         } else {
             unsafe { core::mem::zeroed() }
         }
