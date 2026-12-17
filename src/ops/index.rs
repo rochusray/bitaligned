@@ -1,4 +1,4 @@
-use crate::Bit;
+use crate::{Bit, ops::Bitwise};
 
 #[doc(hidden)]
 pub fn panic_index_out_of_bounds(index: u32, bounds: u32) {
@@ -7,7 +7,7 @@ pub fn panic_index_out_of_bounds(index: u32, bounds: u32) {
     }
 }
 
-pub trait BitIndex {
+pub trait BitIndex: Bitwise {
     #[must_use]
     fn read_bit(&self, index: u32) -> Bit;
     fn write_bit(&mut self, index: u32, bit: Bit);
