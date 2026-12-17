@@ -38,13 +38,13 @@ impl<'a, T: BitIndex> Iterator for BitIterator<'a, T> {
         })
     }
     #[inline]
-    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+    fn nth(&mut self, n: usize) -> Option<Bit> {
         (n < self.len()).then(|| self.src.read_bit(self.start + n as u32))
     }
 }
 impl<'a, T: BitIndex> DoubleEndedIterator for BitIterator<'a, T> {
     #[inline]
-    fn next_back(&mut self) -> Option<Self::Item> {
+    fn next_back(&mut self) -> Option<Bit> {
         (self.start < self.end).then(|| {
             let bit = self.src.read_bit(self.end);
             self.end -= 1;
@@ -52,7 +52,7 @@ impl<'a, T: BitIndex> DoubleEndedIterator for BitIterator<'a, T> {
         })
     }
     #[inline]
-    fn nth_back(&mut self, n: usize) -> Option<Self::Item> {
+    fn nth_back(&mut self, n: usize) -> Option<Bit> {
         (n < self.len()).then(|| self.src.read_bit(self.end - n as u32))
     }
 }
