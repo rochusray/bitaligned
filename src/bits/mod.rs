@@ -6,12 +6,12 @@ mod iter;
 pub use iter::BitIterator;
 
 #[derive(Clone, Copy)]
-pub struct Bits<'a, T, const REV: bool> {
+pub struct Bits<'a, T> {
     src: &'a T,
     start: u32,
     len: u32,
 }
-impl<'a, T, const REV: bool> Bits<'a, T, REV> {
+impl<'a, T> Bits<'a, T> {
     #[inline(always)]
     pub unsafe fn new_unchecked(src: &'a T, start: u32, len: u32) -> Self {
         Self { src, start, len }
@@ -25,7 +25,7 @@ impl<'a, T, const REV: bool> Bits<'a, T, REV> {
         self.len == 0
     }
 }
-impl<'a, T: BitSized, const REV: bool> Bits<'a, T, REV> {
+impl<'a, T: BitSized> Bits<'a, T> {
     #[inline]
     pub fn new(src: &'a T, start: u32, len: u32) -> Option<Self> {
         start
@@ -38,27 +38,6 @@ impl<'a, T: BitSized, const REV: bool> Bits<'a, T, REV> {
             src,
             start: 0,
             len: T::BITS,
-        }
-    }
-}
-
-impl<'a, T> Bits<'a, T, false> {
-    #[inline(always)]
-    pub fn reverse(self) -> Bits<'a, T, true> {
-        Bits {
-            src: self.src,
-            start: self.start,
-            len: self.len,
-        }
-    }
-}
-impl<'a, T> Bits<'a, T, true> {
-    #[inline(always)]
-    pub fn reverse(self) -> Bits<'a, T, false> {
-        Bits {
-            src: self.src,
-            start: self.start,
-            len: self.len,
         }
     }
 }
