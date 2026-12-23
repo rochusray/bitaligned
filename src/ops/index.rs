@@ -1,4 +1,9 @@
-use crate::{Bit, bits::AsBits, ops::Bitwise, sized::BitSized};
+use crate::{
+    Bit,
+    bits::AsBits,
+    ops::{Bitwise, sequencial::SequencialInfo},
+    sized::BitSized,
+};
 
 #[doc(hidden)]
 pub fn panic_index_out_of_bounds(index: u32, bounds: u32) {
@@ -13,7 +18,7 @@ pub fn panic_index_unaligned(index: u32, alignment: u32) {
     }
 }
 
-pub trait BitIndex: Bitwise {
+pub trait BitIndex: SequencialInfo {
     #[must_use]
     fn read_bit(&self, index: u32) -> Bit;
     fn write_bit(&mut self, index: u32, bit: Bit);
@@ -28,34 +33,16 @@ pub trait BitIndex: Bitwise {
     }
 }
 
-pub trait BitsIndex<B: AsBits + BitSized + Bitwise>: BitIndex {
+pub trait BitsIndex<B: AsBits + SequencialInfo>: BitIndex {
     #[must_use]
     fn read_bits(&self, index: u32) -> B;
     #[must_use]
-    #[inline]
-    fn read_bits_masked(&self, index: u32, mask: &B) -> B {
-        self.read_bits(index).and(mask)
-    }
-    #[inline]
-    fn write_bits(&mut self, index: u32, bits: B) {
-        self.write_bits_masked(index, bits, &Bit::ONE.splat());
-    }
+    fn read_bits_masked(&self, index: u32, mask: &B) -> B;
+    fn write_bits(&mut self, index: u32, bits: B);
     fn write_bits_masked(&mut self, index: u32, bits: B, mask: &B);
 
-    #[inline]
-    fn unset_bits(&mut self, index: u32) {
-        self.write_bits(index, Bit::ZERO.splat());
-    }
-    #[inline]
-    fn unset_bits_masked(&mut self, index: u32, mask: &B) {
-        self.write_bits_masked(index, Bit::ZERO.splat(), mask);
-    }
-    #[inline]
-    fn set_bits(&mut self, index: u32) {
-        self.write_bits(index, Bit::ONE.splat());
-    }
-    #[inline]
-    fn set_bits_masked(&mut self, index: u32, mask: &B) {
-        self.write_bits_masked(index, Bit::ONE.splat(), mask);
-    }
+    fn unset_bits(&mut self, index: u32);
+    fn unset_bits_masked(&mut self, index: u32, mask: &B);
+    fn set_bits(&mut self, index: u32);
+    fn set_bits_masked(&mut self, index: u32, mask: &B);
 }
