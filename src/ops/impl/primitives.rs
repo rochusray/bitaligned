@@ -1,8 +1,8 @@
 use crate::{
     Bit,
     ops::{
-        BitIndex, Bitwise, BitwiseAssign, Sequencial, SequencialAssign, panic_index_out_of_bounds,
-        sequencial::SequencialInfo,
+        BitIndex, BitsIndex, Bitwise, BitwiseAssign, Sequencial, SequencialAssign,
+        panic_index_out_of_bounds, sequencial::SequencialInfo,
     },
 };
 
@@ -312,6 +312,7 @@ impl BitIndex for bool {
         *self = bit.is_1();
     }
 }
+
 impl Bitwise for Bit {
     #[inline(always)]
     fn and(self, other: &Self) -> Self {
