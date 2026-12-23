@@ -170,20 +170,20 @@ impl<const N: usize, T: SequencialAssign + BitSized + Copy> SequencialAssign for
     }
 }
 impl<const N: usize, T: BitIndex + BitSized + Copy> BitIndex for [T; N] {
-    #[inline]
+    #[inline(always)]
     fn read_bit(&self, index: u32) -> Bit {
-        T::read_bit(&self[(index / T::BITS) as usize], index % T::BITS)
+        self[..].read_bit(index)
     }
-    #[inline]
+    #[inline(always)]
     fn write_bit(&mut self, index: u32, bit: Bit) {
-        T::write_bit(&mut self[(index / T::BITS) as usize], index % T::BITS, bit);
+        self[..].write_bit(index, bit);
     }
-    #[inline]
+    #[inline(always)]
     fn set_bit(&mut self, index: u32) {
-        T::set_bit(&mut self[(index / T::BITS) as usize], index % T::BITS);
+        self[..].set_bit(index);
     }
-    #[inline]
+    #[inline(always)]
     fn unset_bit(&mut self, index: u32) {
-        T::unset_bit(&mut self[(index / T::BITS) as usize], index % T::BITS);
+        self[..].unset_bit(index);
     }
 }

@@ -1,5 +1,6 @@
 use crate::{
-    ops::{BitwiseAssign, SequencialAssign, sequencial::SequencialInfo},
+    Bit,
+    ops::{BitIndex, BitwiseAssign, SequencialAssign, sequencial::SequencialInfo},
     sized::BitSized,
 };
 use core::mem::zeroed;
@@ -295,5 +296,23 @@ impl<T: SequencialAssign + BitSized + Copy> SequencialAssign for [T] {
     fn reverse_assign(&mut self) {
         self.iter_mut().for_each(|val| val.reverse_assign());
         reverse_array(self);
+    }
+}
+impl<T: BitIndex + BitSized + Copy> BitIndex for [T] {
+    #[inline]
+    fn read_bit(&self, index: u32) -> Bit {
+        T::read_bit(&self[(index / T::BITS) as usize], index % T::BITS)
+    }
+    #[inline]
+    fn write_bit(&mut self, index: u32, bit: Bit) {
+        T::write_bit(&mut self[(index / T::BITS) as usize], index % T::BITS, bit);
+    }
+    #[inline]
+    fn set_bit(&mut self, index: u32) {
+        T::set_bit(&mut self[(index / T::BITS) as usize], index % T::BITS);
+    }
+    #[inline]
+    fn unset_bit(&mut self, index: u32) {
+        T::unset_bit(&mut self[(index / T::BITS) as usize], index % T::BITS);
     }
 }
