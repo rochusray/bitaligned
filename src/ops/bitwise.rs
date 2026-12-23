@@ -6,17 +6,18 @@ pub trait Bitwise: Sized + Clone {
     /// - `1, 0 -> 0`
     /// - `1, 1 -> 1`
     #[must_use]
-    fn and(self, other: &Self) -> Self;
+    #[inline(always)]
+    fn and(mut self, other: &Self) -> Self {
+        self.and_assign(other);
+        self
+    }
     /// Bitwise in place AND operation
     /// Truth table:
     /// - `0, 0 -> 0`
     /// - `0, 1 -> 0`
     /// - `1, 0 -> 0`
     /// - `1, 1 -> 1`
-    #[inline]
-    fn and_assign(&mut self, other: &Self) {
-        *self = self.clone().and(other);
-    }
+    fn and_assign(&mut self, other: &Self);
     /// Bitwise NAND operation
     /// Truth table:
     /// - `0, 0 -> 1`
@@ -66,17 +67,18 @@ pub trait Bitwise: Sized + Clone {
     /// - `1, 0 -> 1`
     /// - `1, 1 -> 1`
     #[must_use]
-    fn or(self, other: &Self) -> Self;
+    #[inline(always)]
+    fn or(mut self, other: &Self) -> Self {
+        self.or_assign(other);
+        self
+    }
     /// Bitwise in place OR operation
     /// Truth table:
     /// - `0, 0 -> 0`
     /// - `0, 1 -> 1`
     /// - `1, 0 -> 1`
     /// - `1, 1 -> 1`
-    #[inline]
-    fn or_assign(&mut self, other: &Self) {
-        *self = self.clone().or(other);
-    }
+    fn or_assign(&mut self, other: &Self);
     /// Bitwise NOR operation
     /// Truth table:
     /// - `0, 0 -> 1`
@@ -165,15 +167,16 @@ pub trait Bitwise: Sized + Clone {
     /// - `0 -> 1`
     /// - `1 -> 0`
     #[must_use]
-    fn not(self) -> Self;
+    #[inline(always)]
+    fn not(mut self) -> Self {
+        self.not_assign();
+        self
+    }
     /// Bitwise in place NOT operation
     /// Truth table:
     /// - `0 -> 1`
     /// - `1 -> 0`
-    #[inline]
-    fn not_assign(&mut self) {
-        *self = self.clone().not();
-    }
+    fn not_assign(&mut self);
 
     /// Bitwise multiplexer operation
     /// For every bit (n), it will return selfₙ if selectₙ is 0, or otherₙ if selectₙ is 1

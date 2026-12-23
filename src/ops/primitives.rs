@@ -79,6 +79,10 @@ macro_rules! impl_integer {
             fn not(self) -> Self {
                 !self
             }
+            #[inline(always)]
+            fn not_assign(&mut self) {
+                *self = !*self;
+            }
         }
         impl Sequencial for $ty {
             #[inline(always)]
@@ -120,20 +124,40 @@ macro_rules! impl_integer {
                 $ty::unbounded_shl(self, n)
             }
             #[inline(always)]
+            fn shift_left_assign(&mut self, n: u32) {
+                *self = self.shift_left(n);
+            }
+            #[inline(always)]
             fn shift_right(self, n: u32) -> Self {
                 $ty::unbounded_shr(self, n)
+            }
+            #[inline(always)]
+            fn shift_right_assign(&mut self, n: u32) {
+                *self = self.shift_right(n);
             }
             #[inline(always)]
             fn rotate_left(self, n: u32) -> Self {
                 $ty::rotate_left(self, n)
             }
             #[inline(always)]
+            fn rotate_left_assign(&mut self, n: u32) {
+                *self = self.rotate_left(n);
+            }
+            #[inline(always)]
             fn rotate_right(self, n: u32) -> Self {
                 $ty::rotate_right(self, n)
             }
             #[inline(always)]
+            fn rotate_right_assign(&mut self, n: u32) {
+                *self = self.rotate_right(n);
+            }
+            #[inline(always)]
             fn reverse(self) -> Self {
                 $ty::reverse_bits(self)
+            }
+            #[inline(always)]
+            fn reverse_assign(&mut self) {
+                *self = self.reverse();
             }
         }
         impl BitIndex for $ty {

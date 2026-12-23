@@ -29,42 +29,47 @@ pub trait Sequencial: Bitwise {
 
     /// Shifts the bits to the left. If n is greater than len, this will result in a all zero slice
     #[must_use]
-    fn shift_left(self, n: u32) -> Self;
-    /// Shifts the bits in place to the left. If n is greater than len, this will result in a all zero slice
-    #[inline]
-    fn shift_left_assign(&mut self, n: u32) {
-        *self = self.clone().shift_left(n);
+    #[inline(always)]
+    fn shift_left(mut self, n: u32) -> Self {
+        self.shift_left_assign(n);
+        self
     }
+    /// Shifts the bits in place to the left. If n is greater than len, this will result in a all zero slice
+    fn shift_left_assign(&mut self, n: u32);
     /// Shifts the bits to the right. If n is greater than len, this will result in a all zero slice
     #[must_use]
-    fn shift_right(self, n: u32) -> Self;
-    /// Shifts the bits in place to the right. If n is greater than len, this will result in a all zero slice
-    #[inline]
-    fn shift_right_assign(&mut self, n: u32) {
-        *self = self.clone().shift_right(n);
+    #[inline(always)]
+    fn shift_right(mut self, n: u32) -> Self {
+        self.shift_right_assign(n);
+        self
     }
+    /// Shifts the bits in place to the right. If n is greater than len, this will result in a all zero slice
+    fn shift_right_assign(&mut self, n: u32);
     /// Shifts the bits to the left, wrapping the shifted bits around to the right side.
     #[must_use]
-    fn rotate_left(self, n: u32) -> Self;
-    /// Shifts the bits in place to the left, wrapping the shifted bits around to the right side.
-    #[inline]
-    fn rotate_left_assign(&mut self, n: u32) {
-        *self = self.clone().rotate_left(n);
+    #[inline(always)]
+    fn rotate_left(mut self, n: u32) -> Self {
+        self.rotate_left_assign(n);
+        self
     }
+    /// Shifts the bits in place to the left, wrapping the shifted bits around to the right side.
+    fn rotate_left_assign(&mut self, n: u32);
     /// Shifts the bits to the right, wrapping the shifted bits around to the right side.
     #[must_use]
-    fn rotate_right(self, n: u32) -> Self;
-    /// Shifts the bits in place to the right, wrapping the shifted bits around to the right side.
-    #[inline]
-    fn rotate_right_assign(&mut self, n: u32) {
-        *self = self.clone().rotate_right(n);
+    #[inline(always)]
+    fn rotate_right(mut self, n: u32) -> Self {
+        self.rotate_right_assign(n);
+        self
     }
+    /// Shifts the bits in place to the right, wrapping the shifted bits around to the right side.
+    fn rotate_right_assign(&mut self, n: u32);
     /// Reverses the order of bits
     #[must_use]
-    fn reverse(self) -> Self;
-    /// Reverses the order of bits in place
-    #[inline]
-    fn reverse_assign(&mut self) {
-        *self = self.clone().reverse();
+    #[inline(always)]
+    fn reverse(mut self) -> Self {
+        self.reverse_assign();
+        self
     }
+    /// Reverses the order of bits in place
+    fn reverse_assign(&mut self);
 }
