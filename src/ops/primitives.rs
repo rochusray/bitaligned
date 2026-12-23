@@ -1,12 +1,12 @@
-use core::{array, mem::zeroed};
-
 use crate::{
     Bit,
     ops::{
         BitIndex, Bitwise, BitwiseAssign, Sequencial, SequencialAssign, panic_index_out_of_bounds,
+        sequencial::SequencialInfo,
     },
     sized::BitSized,
 };
+use core::{array, mem::zeroed};
 
 macro_rules! impl_integer {
     ($ty:ident, $uty:ident) => {
@@ -46,7 +46,7 @@ macro_rules! impl_integer {
                 *self = !*self;
             }
         }
-        impl Sequencial for $ty {
+        impl SequencialInfo for $ty {
             #[inline(always)]
             fn bits(&self) -> u32 {
                 size_of::<$ty>() as u32
@@ -80,7 +80,8 @@ macro_rules! impl_integer {
             fn count_ones(&self) -> u32 {
                 $ty::count_ones(*self)
             }
-
+        }
+        impl Sequencial for $ty {
             #[inline(always)]
             fn shift_left(self, n: u32) -> Self {
                 $ty::unbounded_shl(self, n)
@@ -208,7 +209,7 @@ impl BitwiseAssign for bool {
         }
     }
 }
-impl Sequencial for bool {
+impl SequencialInfo for bool {
     #[inline(always)]
     fn bits(&self) -> u32 {
         1
@@ -242,7 +243,8 @@ impl Sequencial for bool {
     fn count_ones(&self) -> u32 {
         *self as u32
     }
-
+}
+impl Sequencial for bool {
     #[inline(always)]
     fn shift_left(self, n: u32) -> Self {
         (n == 0) & self
@@ -339,7 +341,7 @@ impl BitwiseAssign for Bit {
         }
     }
 }
-impl Sequencial for Bit {
+impl SequencialInfo for Bit {
     #[inline(always)]
     fn bits(&self) -> u32 {
         1
@@ -373,7 +375,8 @@ impl Sequencial for Bit {
     fn count_ones(&self) -> u32 {
         self.is_1() as u32
     }
-
+}
+impl Sequencial for Bit {
     #[inline(always)]
     fn shift_left(self, n: u32) -> Self {
         Bit::new(n == 0) & self
@@ -528,6 +531,83 @@ impl<const N: usize, T: BitwiseAssign + Copy> BitwiseAssign for [T; N] {
         }
     }
 }
+impl<const N: usize, T: SequencialInfo + BitSized + Copy> SequencialInfo for [T; N] {
+    #[inline(always)]
+    fn bits(&self) -> u32 {
+        self[..].bits()
+    }
+
+    #[inline(always)]
+    fn leading_zeros(&self) -> u32 {
+        self[..].leading_zeros()
+    }
+    #[inline(always)]
+    fn leading_ones(&self) -> u32 {
+        self[..].leading_ones()
+    }
+    #[inline(always)]
+    fn trailing_zeros(&self) -> u32 {
+        self[..].trailing_zeros()
+    }
+    #[inline(always)]
+    fn trailing_ones(&self) -> u32 {
+        self[..].trailing_ones()
+    }
+    #[inline(always)]
+    fn bit_width(&self) -> u32 {
+        self[..].bit_width()
+    }
+    #[inline(always)]
+    fn count_zeros(&self) -> u32 {
+        self[..].count_zeros()
+    }
+    #[inline(always)]
+    fn count_ones(&self) -> u32 {
+        self[..].count_ones()
+    }
+}
+impl<const N: usize, T: Sequencial + Bitwise + BitSized + Copy> Sequencial for [T; N] {}
+impl<const N: usize, T: SequencialAssign + BitSized + Copy> SequencialAssign for [T; N] {
+    #[inline(always)]
+    fn shift_left_assign(&mut self, n: u32) {
+        self[..].shift_left_assign(n);
+    }
+    #[inline(always)]
+    fn shift_right_assign(&mut self, n: u32) {
+        self[..].shift_right_assign(n);
+    }
+    #[inline(always)]
+    fn rotate_left_assign(&mut self, n: u32) {
+        self[..].rotate_left_assign(n);
+    }
+    #[inline(always)]
+    fn rotate_right_assign(&mut self, n: u32) {
+        self[..].rotate_right_assign(n);
+    }
+    #[inline(always)]
+    fn reverse_assign(&mut self) {
+        self[..].reverse_assign();
+    }
+}
+impl<const N: usize, T: BitIndex + BitSized + Copy> BitIndex for [T; N] {
+    #[inline]
+    fn read_bit(&self, index: u32) -> Bit {
+        T::read_bit(&self[(index / T::BITS) as usize], index % T::BITS)
+    }
+    #[inline]
+    fn write_bit(&mut self, index: u32, bit: Bit) {
+        T::write_bit(&mut self[(index / T::BITS) as usize], index % T::BITS, bit);
+    }
+    #[inline]
+    fn set_bit(&mut self, index: u32) {
+        T::set_bit(&mut self[(index / T::BITS) as usize], index % T::BITS);
+    }
+    #[inline]
+    fn unset_bit(&mut self, index: u32) {
+        T::unset_bit(&mut self[(index / T::BITS) as usize], index % T::BITS);
+    }
+}
+
 /// Function to use slice::reverse instead of Sequencial::reverse, in generic implementation
 #[inline(always)]
 const fn reverse_array<T>(array: &mut [T]) {
@@ -543,10 +623,110 @@ const fn rotate_array_left<T>(array: &mut [T], n: u32) {
 const fn rotate_array_right<T>(array: &mut [T], n: u32) {
     array.rotate_right(n as usize);
 }
-impl<const N: usize, T: Sequencial + Bitwise + BitSized + Copy> Sequencial for [T; N] {
-    #[inline(always)]
+impl<T: BitwiseAssign + Copy> BitwiseAssign for [T] {
+    fn and_assign(&mut self, other: &Self) {
+        let mut len: usize = self.len();
+        if self.len() > other.len() {
+            len = other.len();
+            self[len..].fill(unsafe { zeroed() });
+        }
+        for i in 0..len {
+            self[i].and_assign(&other[i]);
+        }
+    }
+    fn nand_assign(&mut self, other: &Self) {
+        let mut len: usize = self.len();
+        if self.len() > other.len() {
+            len = other.len();
+            self[len..].fill({
+                let mut tmp: T = unsafe { zeroed() };
+                tmp.not_assign();
+                tmp
+            });
+        }
+        for i in 0..len {
+            self[i].nand_assign(&other[i]);
+        }
+    }
+    fn andn_assign(&mut self, other: &Self) {
+        let len = self.len().min(other.len());
+        for i in 0..len {
+            self[i].andn_assign(&other[i]);
+        }
+    }
+    fn or_assign(&mut self, other: &Self) {
+        let len = self.len().min(other.len());
+        for i in 0..len {
+            self[i].or_assign(&other[i]);
+        }
+    }
+    fn nor_assign(&mut self, other: &Self) {
+        let mut len: usize = self.len();
+        if self.len() > other.len() {
+            for i in other.len()..len {
+                self[i].not_assign();
+            }
+            len = other.len();
+        }
+        for i in 0..len {
+            self[i].nor_assign(&other[i]);
+        }
+    }
+    fn orn_assign(&mut self, other: &Self) {
+        let mut len: usize = self.len();
+        if self.len() > other.len() {
+            len = other.len();
+            self[len..].fill({
+                let mut tmp: T = unsafe { zeroed() };
+                tmp.not_assign();
+                tmp
+            });
+        }
+        for i in 0..len {
+            self[i].orn_assign(&other[i]);
+        }
+    }
+    fn xor_assign(&mut self, other: &Self) {
+        let len = self.len().min(other.len());
+        for i in 0..len {
+            self[i].xor_assign(&other[i]);
+        }
+    }
+    fn xnor_assign(&mut self, other: &Self) {
+        let mut len: usize = self.len();
+        if self.len() > other.len() {
+            for i in other.len()..len {
+                self[i].not_assign();
+            }
+            len = other.len();
+        }
+        for i in 0..len {
+            self[i].xnor_assign(&other[i]);
+        }
+    }
+    fn not_assign(&mut self) {
+        for val in self {
+            val.not_assign();
+        }
+    }
+    fn mux_assign(&mut self, other: &Self, select: &Self) {
+        let change_len = self.len().min(select.len());
+        let mux_len = change_len.min(other.len());
+        for i in 0..mux_len {
+            self[i].mux_assign(&other[i], &select[i]);
+        }
+        for i in mux_len..change_len {
+            self[i].andn_assign(&select[i]);
+        }
+    }
+}
+impl<T: SequencialInfo + BitSized + Copy> SequencialInfo for [T] {
+    #[inline]
     fn bits(&self) -> u32 {
-        T::BITS.strict_mul(N as u32)
+        let bits = self.len().strict_mul(T::BITS as usize);
+        #[cfg(target_pointer_width = "64")]
+        assert!(bits <= u32::MAX as usize);
+        bits as u32
     }
 
     #[inline]
@@ -615,7 +795,7 @@ impl<const N: usize, T: Sequencial + Bitwise + BitSized + Copy> Sequencial for [
         sum
     }
 }
-impl<const N: usize, T: SequencialAssign + BitSized + Copy> SequencialAssign for [T; N] {
+impl<T: SequencialAssign + BitSized + Copy> SequencialAssign for [T] {
     fn shift_left_assign(&mut self, mut n: u32) {
         if n >= T::BITS {
             self.fill(unsafe { zeroed() });
@@ -624,13 +804,13 @@ impl<const N: usize, T: SequencialAssign + BitSized + Copy> SequencialAssign for
 
         let array_shift = (n / T::BITS) as usize;
         if array_shift > 0 {
-            self.copy_within(..(N - array_shift), array_shift);
+            self.copy_within(..(self.len() - array_shift), array_shift);
             self[..array_shift].fill(unsafe { zeroed() });
             n %= T::BITS;
         }
         if n > 0 {
             let inv_n = T::BITS - n;
-            let mut i = N - 1;
+            let mut i = self.len() - 1;
             loop {
                 self[i].shift_left_assign(n);
                 if i > array_shift {
@@ -655,7 +835,8 @@ impl<const N: usize, T: SequencialAssign + BitSized + Copy> SequencialAssign for
         let array_shift = (n / T::BITS) as usize;
         if array_shift > 0 {
             self.copy_within(array_shift.., 0);
-            self[(N - array_shift)..].fill(unsafe { zeroed() });
+            let inv_array_shift = self.len() - array_shift;
+            self[inv_array_shift..].fill(unsafe { zeroed() });
             n %= T::BITS;
         }
         if n > 0 {
@@ -718,23 +899,5 @@ impl<const N: usize, T: SequencialAssign + BitSized + Copy> SequencialAssign for
     fn reverse_assign(&mut self) {
         self.iter_mut().for_each(|val| val.reverse_assign());
         reverse_array(self);
-    }
-}
-impl<const N: usize, T: BitIndex + BitSized + Copy> BitIndex for [T; N] {
-    #[inline]
-    fn read_bit(&self, index: u32) -> Bit {
-        T::read_bit(&self[(index / T::BITS) as usize], index % T::BITS)
-    }
-    #[inline]
-    fn write_bit(&mut self, index: u32, bit: Bit) {
-        T::write_bit(&mut self[(index / T::BITS) as usize], index % T::BITS, bit);
-    }
-    #[inline]
-    fn set_bit(&mut self, index: u32) {
-        T::set_bit(&mut self[(index / T::BITS) as usize], index % T::BITS);
-    }
-    #[inline]
-    fn unset_bit(&mut self, index: u32) {
-        T::unset_bit(&mut self[(index / T::BITS) as usize], index % T::BITS);
     }
 }

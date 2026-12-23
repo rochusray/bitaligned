@@ -1,6 +1,6 @@
 use crate::ops::{Bitwise, BitwiseAssign};
 
-pub trait Sequencial: Bitwise + SequencialAssign {
+pub trait SequencialInfo {
     /// The length of bits
     #[must_use]
     fn bits(&self) -> u32;
@@ -26,7 +26,8 @@ pub trait Sequencial: Bitwise + SequencialAssign {
     /// The amount of bits set to one
     #[must_use]
     fn count_ones(&self) -> u32;
-
+}
+pub trait Sequencial: Bitwise + SequencialAssign {
     /// Shifts the bits to the left. If n is greater than len, this will result in a all zero slice
     #[must_use]
     #[inline(always)]
@@ -63,7 +64,7 @@ pub trait Sequencial: Bitwise + SequencialAssign {
         self
     }
 }
-pub trait SequencialAssign: BitwiseAssign {
+pub trait SequencialAssign: BitwiseAssign + SequencialInfo {
     /// Shifts the bits in place to the left. If n is greater than len, this will result in a all zero slice
     fn shift_left_assign(&mut self, n: u32);
     /// Shifts the bits in place to the right. If n is greater than len, this will result in a all zero slice

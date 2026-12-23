@@ -163,8 +163,8 @@ pub trait BitwiseAssign {
     /// Truth table:
     /// - `0, 0 -> 1`
     /// - `0, 1 -> 0`
-    /// - `1, 0 -> 1`
-    /// - `1, 1 -> 1`
+    /// - `1, 0 -> 0`
+    /// - `1, 1 -> 0`
     #[inline]
     fn nor_assign(&mut self, other: &Self) {
         self.or_assign(other);
