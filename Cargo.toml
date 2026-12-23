@@ -2,7 +2,7 @@
 name = "bitaligned"
 version = "0.1.0"
 edition = "2024"
-description = "A no-std libary to access memory, streams and sinks with bit alignment"
+description = "A rust no-std libary to work with data on bit level"
 repository = "https://github.com/rochusray/bitaligned"
 license-file = "LICENSE.md"
 keywords = ["bit", "bitstream", "no-std"]
