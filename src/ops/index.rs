@@ -1,9 +1,4 @@
-use crate::{
-    Bit,
-    bits::AsBits,
-    ops::{Bitwise, sequencial::SequencialInfo},
-    sized::BitSized,
-};
+use crate::{Bit, bits::AsBits, ops::sequencial::SequencialInfo};
 
 #[doc(hidden)]
 pub fn panic_index_out_of_bounds(index: u32, bounds: u32) {
