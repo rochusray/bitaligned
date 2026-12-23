@@ -1,8 +1,8 @@
 use crate::{
     Bit,
     ops::{
-        BitIndex, BitsIndex, Bitwise, BitwiseAssign, Sequencial, SequencialAssign,
-        panic_index_out_of_bounds, sequencial::SequencialInfo,
+        BitIndex, Bitwise, BitwiseAssign, Sequencial, SequencialAssign, panic_index_out_of_bounds,
+        sequencial::SequencialInfo,
     },
 };
 
