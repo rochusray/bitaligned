@@ -207,23 +207,6 @@ impl Bitwise for bool {
         *self &= *other;
     }
     #[inline(always)]
-    fn nand(self, other: &Self) -> Self {
-        !(self & *other)
-    }
-    #[inline(always)]
-    fn nand_assign(&mut self, other: &Self) {
-        *self &= *other;
-        *self = !*self;
-    }
-    #[inline(always)]
-    fn andn(self, other: &Self) -> Self {
-        self & !*other
-    }
-    #[inline(always)]
-    fn andn_assign(&mut self, other: &Self) {
-        *self &= !*other;
-    }
-    #[inline(always)]
     fn or(self, other: &Self) -> Self {
         self | *other
     }
@@ -232,37 +215,12 @@ impl Bitwise for bool {
         *self |= *other;
     }
     #[inline(always)]
-    fn nor(self, other: &Self) -> Self {
-        !(self | *other)
-    }
-    #[inline(always)]
-    fn nor_assign(&mut self, other: &Self) {
-        *self |= *other;
-        *self = !*self;
-    }
-    #[inline(always)]
-    fn orn(self, other: &Self) -> Self {
-        self | !*other
-    }
-    #[inline(always)]
-    fn orn_assign(&mut self, other: &Self) {
-        *self |= !*other;
-    }
-    #[inline(always)]
     fn xor(self, other: &Self) -> Self {
         self ^ *other
     }
     #[inline(always)]
     fn xor_assign(&mut self, other: &Self) {
         *self ^= *other;
-    }
-    #[inline(always)]
-    fn xnor(self, other: &Self) -> Self {
-        !(self ^ *other)
-    }
-    #[inline(always)]
-    fn xnor_assign(&mut self, other: &Self) {
-        *self ^= !*other;
     }
     #[inline(always)]
     fn not(self) -> Self {
@@ -377,23 +335,6 @@ impl Bitwise for Bit {
         *self &= *other;
     }
     #[inline(always)]
-    fn nand(self, other: &Self) -> Self {
-        !(self & *other)
-    }
-    #[inline(always)]
-    fn nand_assign(&mut self, other: &Self) {
-        *self &= *other;
-        *self = !*self;
-    }
-    #[inline(always)]
-    fn andn(self, other: &Self) -> Self {
-        self & !*other
-    }
-    #[inline(always)]
-    fn andn_assign(&mut self, other: &Self) {
-        *self &= !*other;
-    }
-    #[inline(always)]
     fn or(self, other: &Self) -> Self {
         self | *other
     }
@@ -402,37 +343,12 @@ impl Bitwise for Bit {
         *self |= *other;
     }
     #[inline(always)]
-    fn nor(self, other: &Self) -> Self {
-        !(self | *other)
-    }
-    #[inline(always)]
-    fn nor_assign(&mut self, other: &Self) {
-        *self |= *other;
-        *self = !*self;
-    }
-    #[inline(always)]
-    fn orn(self, other: &Self) -> Self {
-        self | !*other
-    }
-    #[inline(always)]
-    fn orn_assign(&mut self, other: &Self) {
-        *self |= !*other;
-    }
-    #[inline(always)]
     fn xor(self, other: &Self) -> Self {
         self ^ *other
     }
     #[inline(always)]
     fn xor_assign(&mut self, other: &Self) {
         *self ^= *other;
-    }
-    #[inline(always)]
-    fn xnor(self, other: &Self) -> Self {
-        !(self ^ *other)
-    }
-    #[inline(always)]
-    fn xnor_assign(&mut self, other: &Self) {
-        *self ^= !*other;
     }
     #[inline(always)]
     fn not(self) -> Self {
@@ -727,11 +643,6 @@ impl<const N: usize, T: Sequencial + Bitwise + BitSized + Copy> Sequencial for [
         sum
     }
 
-    #[inline(always)]
-    fn shift_left(mut self, n: u32) -> Self {
-        self.shift_left_assign(n);
-        self
-    }
     fn shift_left_assign(&mut self, mut n: u32) {
         if n >= self.bits() {
             self.fill(unsafe { zeroed() });
@@ -757,11 +668,6 @@ impl<const N: usize, T: Sequencial + Bitwise + BitSized + Copy> Sequencial for [
                 }
             }
         }
-    }
-    #[inline(always)]
-    fn shift_right(mut self, n: u32) -> Self {
-        self.shift_right_assign(n);
-        self
     }
     fn shift_right_assign(&mut self, mut n: u32) {
         if n >= self.bits() {
@@ -789,11 +695,6 @@ impl<const N: usize, T: Sequencial + Bitwise + BitSized + Copy> Sequencial for [
             }
         }
     }
-    #[inline(always)]
-    fn rotate_left(mut self, n: u32) -> Self {
-        self.rotate_left_assign(n);
-        self
-    }
     fn rotate_left_assign(&mut self, mut n: u32) {
         if n >= T::BITS {
             rotate_array_left(self, n / T::BITS);
@@ -813,11 +714,6 @@ impl<const N: usize, T: Sequencial + Bitwise + BitSized + Copy> Sequencial for [
             }
         }
     }
-    #[inline(always)]
-    fn rotate_right(mut self, n: u32) -> Self {
-        self.rotate_right_assign(n);
-        self
-    }
     fn rotate_right_assign(&mut self, mut n: u32) {
         if n >= T::BITS {
             rotate_array_right(self, n / T::BITS);
@@ -836,11 +732,6 @@ impl<const N: usize, T: Sequencial + Bitwise + BitSized + Copy> Sequencial for [
                 });
             }
         }
-    }
-    #[inline(always)]
-    fn reverse(mut self) -> Self {
-        self.reverse_assign();
-        self
     }
     #[inline]
     fn reverse_assign(&mut self) {
