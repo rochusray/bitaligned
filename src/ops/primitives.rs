@@ -18,23 +18,6 @@ macro_rules! impl_integer {
                 *self &= *other;
             }
             #[inline(always)]
-            fn nand(self, other: &Self) -> Self {
-                !(self & *other)
-            }
-            #[inline(always)]
-            fn nand_assign(&mut self, other: &Self) {
-                *self &= *other;
-                *self = !*self;
-            }
-            #[inline(always)]
-            fn andn(self, other: &Self) -> Self {
-                self & !*other
-            }
-            #[inline(always)]
-            fn andn_assign(&mut self, other: &Self) {
-                *self &= !*other;
-            }
-            #[inline(always)]
             fn or(self, other: &Self) -> Self {
                 self | *other
             }
@@ -43,37 +26,12 @@ macro_rules! impl_integer {
                 *self |= *other;
             }
             #[inline(always)]
-            fn nor(self, other: &Self) -> Self {
-                !(self | *other)
-            }
-            #[inline(always)]
-            fn nor_assign(&mut self, other: &Self) {
-                *self |= *other;
-                *self = !*self;
-            }
-            #[inline(always)]
-            fn orn(self, other: &Self) -> Self {
-                self | !*other
-            }
-            #[inline(always)]
-            fn orn_assign(&mut self, other: &Self) {
-                *self |= !*other;
-            }
-            #[inline(always)]
             fn xor(self, other: &Self) -> Self {
                 self ^ *other
             }
             #[inline(always)]
             fn xor_assign(&mut self, other: &Self) {
                 *self ^= *other;
-            }
-            #[inline(always)]
-            fn xnor(self, other: &Self) -> Self {
-                self ^ !*other
-            }
-            #[inline(always)]
-            fn xnor_assign(&mut self, other: &Self) {
-                *self ^= !*other;
             }
             #[inline(always)]
             fn not(self) -> Self {
