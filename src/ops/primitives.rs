@@ -34,8 +34,16 @@ macro_rules! impl_integer {
                 *self &= *other;
             }
             #[inline(always)]
+            fn andn_assign(&mut self, other: &Self) {
+                *self &= !*other;
+            }
+            #[inline(always)]
             fn or_assign(&mut self, other: &Self) {
                 *self |= *other;
+            }
+            #[inline(always)]
+            fn orn_assign(&mut self, other: &Self) {
+                *self |= !*other;
             }
             #[inline(always)]
             fn xor_assign(&mut self, other: &Self) {
@@ -44,6 +52,10 @@ macro_rules! impl_integer {
             #[inline(always)]
             fn not_assign(&mut self) {
                 *self = !*self;
+            }
+            #[inline(always)]
+            fn mux_assign(&mut self, other: &Self, select: &Self) {
+                *self ^= ((*other ^ *self) & *select);
             }
         }
         impl SequencialInfo for $ty {
@@ -191,8 +203,16 @@ impl BitwiseAssign for bool {
         *self &= *other;
     }
     #[inline(always)]
+    fn andn_assign(&mut self, other: &Self) {
+        *self &= !*other;
+    }
+    #[inline(always)]
     fn or_assign(&mut self, other: &Self) {
         *self |= *other;
+    }
+    #[inline(always)]
+    fn orn_assign(&mut self, other: &Self) {
+        *self |= !*other;
     }
     #[inline(always)]
     fn xor_assign(&mut self, other: &Self) {
@@ -323,8 +343,16 @@ impl BitwiseAssign for Bit {
         *self &= *other;
     }
     #[inline(always)]
+    fn andn_assign(&mut self, other: &Self) {
+        *self &= !*other;
+    }
+    #[inline(always)]
     fn or_assign(&mut self, other: &Self) {
         *self |= *other;
+    }
+    #[inline(always)]
+    fn orn_assign(&mut self, other: &Self) {
+        *self |= !*other;
     }
     #[inline(always)]
     fn xor_assign(&mut self, other: &Self) {
