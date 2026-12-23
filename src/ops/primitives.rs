@@ -2,7 +2,9 @@ use core::{array, mem::zeroed};
 
 use crate::{
     Bit,
-    ops::{BitIndex, Bitwise, Sequencial, panic_index_out_of_bounds},
+    ops::{
+        BitIndex, Bitwise, BitwiseAssign, Sequencial, SequencialAssign, panic_index_out_of_bounds,
+    },
     sized::BitSized,
 };
 
@@ -14,28 +16,30 @@ macro_rules! impl_integer {
                 self & *other
             }
             #[inline(always)]
-            fn and_assign(&mut self, other: &Self) {
-                *self &= *other;
-            }
-            #[inline(always)]
             fn or(self, other: &Self) -> Self {
                 self | *other
-            }
-            #[inline(always)]
-            fn or_assign(&mut self, other: &Self) {
-                *self |= *other;
             }
             #[inline(always)]
             fn xor(self, other: &Self) -> Self {
                 self ^ *other
             }
             #[inline(always)]
-            fn xor_assign(&mut self, other: &Self) {
-                *self ^= *other;
-            }
-            #[inline(always)]
             fn not(self) -> Self {
                 !self
+            }
+        }
+        impl BitwiseAssign for $ty {
+            #[inline(always)]
+            fn and_assign(&mut self, other: &Self) {
+                *self &= *other;
+            }
+            #[inline(always)]
+            fn or_assign(&mut self, other: &Self) {
+                *self |= *other;
+            }
+            #[inline(always)]
+            fn xor_assign(&mut self, other: &Self) {
+                *self ^= *other;
             }
             #[inline(always)]
             fn not_assign(&mut self) {
@@ -82,36 +86,38 @@ macro_rules! impl_integer {
                 $ty::unbounded_shl(self, n)
             }
             #[inline(always)]
-            fn shift_left_assign(&mut self, n: u32) {
-                *self = self.shift_left(n);
-            }
-            #[inline(always)]
             fn shift_right(self, n: u32) -> Self {
                 $ty::unbounded_shr(self, n)
-            }
-            #[inline(always)]
-            fn shift_right_assign(&mut self, n: u32) {
-                *self = self.shift_right(n);
             }
             #[inline(always)]
             fn rotate_left(self, n: u32) -> Self {
                 $ty::rotate_left(self, n)
             }
             #[inline(always)]
-            fn rotate_left_assign(&mut self, n: u32) {
-                *self = self.rotate_left(n);
-            }
-            #[inline(always)]
             fn rotate_right(self, n: u32) -> Self {
                 $ty::rotate_right(self, n)
             }
             #[inline(always)]
-            fn rotate_right_assign(&mut self, n: u32) {
-                *self = self.rotate_right(n);
-            }
-            #[inline(always)]
             fn reverse(self) -> Self {
                 $ty::reverse_bits(self)
+            }
+        }
+        impl SequencialAssign for $ty {
+            #[inline(always)]
+            fn shift_left_assign(&mut self, n: u32) {
+                *self = self.shift_left(n);
+            }
+            #[inline(always)]
+            fn shift_right_assign(&mut self, n: u32) {
+                *self = self.shift_right(n);
+            }
+            #[inline(always)]
+            fn rotate_left_assign(&mut self, n: u32) {
+                *self = self.rotate_left(n);
+            }
+            #[inline(always)]
+            fn rotate_right_assign(&mut self, n: u32) {
+                *self = self.rotate_right(n);
             }
             #[inline(always)]
             fn reverse_assign(&mut self) {
@@ -161,38 +167,39 @@ impl Bitwise for bool {
         self & *other
     }
     #[inline(always)]
-    fn and_assign(&mut self, other: &Self) {
-        *self &= *other;
-    }
-    #[inline(always)]
     fn or(self, other: &Self) -> Self {
         self | *other
-    }
-    #[inline(always)]
-    fn or_assign(&mut self, other: &Self) {
-        *self |= *other;
     }
     #[inline(always)]
     fn xor(self, other: &Self) -> Self {
         self ^ *other
     }
     #[inline(always)]
-    fn xor_assign(&mut self, other: &Self) {
-        *self ^= *other;
-    }
-    #[inline(always)]
     fn not(self) -> Self {
         !self
     }
     #[inline(always)]
-    fn not_assign(&mut self) {
-        *self = !*self;
-    }
-
-    #[inline(always)]
     fn mux(mut self, other: &Self, select: &Self) -> Self {
         self.mux_assign(other, select);
         self
+    }
+}
+impl BitwiseAssign for bool {
+    #[inline(always)]
+    fn and_assign(&mut self, other: &Self) {
+        *self &= *other;
+    }
+    #[inline(always)]
+    fn or_assign(&mut self, other: &Self) {
+        *self |= *other;
+    }
+    #[inline(always)]
+    fn xor_assign(&mut self, other: &Self) {
+        *self ^= *other;
+    }
+    #[inline(always)]
+    fn not_assign(&mut self) {
+        *self = !*self;
     }
     #[inline(always)]
     fn mux_assign(&mut self, other: &Self, select: &Self) {
@@ -241,33 +248,35 @@ impl Sequencial for bool {
         (n == 0) & self
     }
     #[inline(always)]
-    fn shift_left_assign(&mut self, n: u32) {
-        *self &= n == 0;
-    }
-    #[inline(always)]
     fn shift_right(self, n: u32) -> Self {
         (n == 0) & self
-    }
-    #[inline(always)]
-    fn shift_right_assign(&mut self, n: u32) {
-        *self &= n == 0;
     }
     #[inline(always)]
     fn rotate_left(self, _n: u32) -> Self {
         self
     }
     #[inline(always)]
-    fn rotate_left_assign(&mut self, _n: u32) {}
-    #[inline(always)]
     fn rotate_right(self, _n: u32) -> Self {
         self
     }
     #[inline(always)]
-    fn rotate_right_assign(&mut self, _n: u32) {}
-    #[inline(always)]
     fn reverse(self) -> Self {
         self
     }
+}
+impl SequencialAssign for bool {
+    #[inline(always)]
+    fn shift_left_assign(&mut self, n: u32) {
+        *self &= n == 0;
+    }
+    #[inline(always)]
+    fn shift_right_assign(&mut self, n: u32) {
+        *self &= n == 0;
+    }
+    #[inline(always)]
+    fn rotate_left_assign(&mut self, _n: u32) {}
+    #[inline(always)]
+    fn rotate_right_assign(&mut self, _n: u32) {}
     #[inline(always)]
     fn reverse_assign(&mut self) {}
 }
@@ -289,38 +298,39 @@ impl Bitwise for Bit {
         self & *other
     }
     #[inline(always)]
-    fn and_assign(&mut self, other: &Self) {
-        *self &= *other;
-    }
-    #[inline(always)]
     fn or(self, other: &Self) -> Self {
         self | *other
-    }
-    #[inline(always)]
-    fn or_assign(&mut self, other: &Self) {
-        *self |= *other;
     }
     #[inline(always)]
     fn xor(self, other: &Self) -> Self {
         self ^ *other
     }
     #[inline(always)]
-    fn xor_assign(&mut self, other: &Self) {
-        *self ^= *other;
-    }
-    #[inline(always)]
     fn not(self) -> Self {
         !self
     }
     #[inline(always)]
-    fn not_assign(&mut self) {
-        *self = !*self;
-    }
-
-    #[inline(always)]
     fn mux(mut self, other: &Self, select: &Self) -> Self {
         self.mux_assign(other, select);
         self
+    }
+}
+impl BitwiseAssign for Bit {
+    #[inline(always)]
+    fn and_assign(&mut self, other: &Self) {
+        *self &= *other;
+    }
+    #[inline(always)]
+    fn or_assign(&mut self, other: &Self) {
+        *self |= *other;
+    }
+    #[inline(always)]
+    fn xor_assign(&mut self, other: &Self) {
+        *self ^= *other;
+    }
+    #[inline(always)]
+    fn not_assign(&mut self) {
+        *self = !*self;
     }
     #[inline(always)]
     fn mux_assign(&mut self, other: &Self, select: &Self) {
@@ -369,33 +379,35 @@ impl Sequencial for Bit {
         Bit::new(n == 0) & self
     }
     #[inline(always)]
-    fn shift_left_assign(&mut self, n: u32) {
-        *self &= n == 0;
-    }
-    #[inline(always)]
     fn shift_right(self, n: u32) -> Self {
         Bit::new(n == 0) & self
-    }
-    #[inline(always)]
-    fn shift_right_assign(&mut self, n: u32) {
-        *self &= n == 0;
     }
     #[inline(always)]
     fn rotate_left(self, _n: u32) -> Self {
         self
     }
     #[inline(always)]
-    fn rotate_left_assign(&mut self, _n: u32) {}
-    #[inline(always)]
     fn rotate_right(self, _n: u32) -> Self {
         self
     }
     #[inline(always)]
-    fn rotate_right_assign(&mut self, _n: u32) {}
-    #[inline(always)]
     fn reverse(self) -> Self {
         self
     }
+}
+impl SequencialAssign for Bit {
+    #[inline(always)]
+    fn shift_left_assign(&mut self, n: u32) {
+        *self &= n == 0;
+    }
+    #[inline(always)]
+    fn shift_right_assign(&mut self, n: u32) {
+        *self &= n == 0;
+    }
+    #[inline(always)]
+    fn rotate_left_assign(&mut self, _n: u32) {}
+    #[inline(always)]
+    fn rotate_right_assign(&mut self, _n: u32) {}
     #[inline(always)]
     fn reverse_assign(&mut self) {}
 }
@@ -418,14 +430,48 @@ impl<const N: usize, T: Bitwise + Copy> Bitwise for [T; N] {
         array::from_fn(|i| self[i].and(&other[i]))
     }
     #[inline]
+    fn nand(self, other: &Self) -> Self {
+        array::from_fn(|i| self[i].nand(&other[i]))
+    }
+    #[inline]
+    fn andn(self, other: &Self) -> Self {
+        array::from_fn(|i| self[i].andn(&other[i]))
+    }
+    #[inline]
+    fn or(self, other: &Self) -> Self {
+        array::from_fn(|i| self[i].or(&other[i]))
+    }
+    #[inline]
+    fn nor(self, other: &Self) -> Self {
+        array::from_fn(|i| self[i].nor(&other[i]))
+    }
+    #[inline]
+    fn orn(self, other: &Self) -> Self {
+        array::from_fn(|i| self[i].orn(&other[i]))
+    }
+    #[inline]
+    fn xor(self, other: &Self) -> Self {
+        array::from_fn(|i| self[i].xor(&other[i]))
+    }
+    #[inline]
+    fn xnor(self, other: &Self) -> Self {
+        array::from_fn(|i| self[i].xnor(&other[i]))
+    }
+    #[inline]
+    fn not(self) -> Self {
+        array::from_fn(|i| self[i].not())
+    }
+    #[inline]
+    fn mux(self, other: &Self, select: &Self) -> Self {
+        array::from_fn(|i| self[i].mux(&other[i], &select[i]))
+    }
+}
+impl<const N: usize, T: BitwiseAssign + Copy> BitwiseAssign for [T; N] {
+    #[inline]
     fn and_assign(&mut self, other: &Self) {
         for i in 0..N {
             self[i].and_assign(&other[i]);
         }
-    }
-    #[inline]
-    fn nand(self, other: &Self) -> Self {
-        array::from_fn(|i| self[i].nand(&other[i]))
     }
     #[inline]
     fn nand_assign(&mut self, other: &Self) {
@@ -434,18 +480,10 @@ impl<const N: usize, T: Bitwise + Copy> Bitwise for [T; N] {
         }
     }
     #[inline]
-    fn andn(self, other: &Self) -> Self {
-        array::from_fn(|i| self[i].andn(&other[i]))
-    }
-    #[inline]
     fn andn_assign(&mut self, other: &Self) {
         for i in 0..N {
             self[i].andn_assign(&other[i]);
         }
-    }
-    #[inline]
-    fn or(self, other: &Self) -> Self {
-        array::from_fn(|i| self[i].or(&other[i]))
     }
     #[inline]
     fn or_assign(&mut self, other: &Self) {
@@ -454,18 +492,10 @@ impl<const N: usize, T: Bitwise + Copy> Bitwise for [T; N] {
         }
     }
     #[inline]
-    fn nor(self, other: &Self) -> Self {
-        array::from_fn(|i| self[i].nor(&other[i]))
-    }
-    #[inline]
     fn nor_assign(&mut self, other: &Self) {
         for i in 0..N {
             self[i].nor_assign(&other[i]);
         }
-    }
-    #[inline]
-    fn orn(self, other: &Self) -> Self {
-        array::from_fn(|i| self[i].orn(&other[i]))
     }
     #[inline]
     fn orn_assign(&mut self, other: &Self) {
@@ -474,18 +504,10 @@ impl<const N: usize, T: Bitwise + Copy> Bitwise for [T; N] {
         }
     }
     #[inline]
-    fn xor(self, other: &Self) -> Self {
-        array::from_fn(|i| self[i].xor(&other[i]))
-    }
-    #[inline]
     fn xor_assign(&mut self, other: &Self) {
         for i in 0..N {
             self[i].xor_assign(&other[i]);
         }
-    }
-    #[inline]
-    fn xnor(self, other: &Self) -> Self {
-        array::from_fn(|i| self[i].xnor(&other[i]))
     }
     #[inline]
     fn xnor_assign(&mut self, other: &Self) {
@@ -494,18 +516,10 @@ impl<const N: usize, T: Bitwise + Copy> Bitwise for [T; N] {
         }
     }
     #[inline]
-    fn not(self) -> Self {
-        array::from_fn(|i| self[i].not())
-    }
-    #[inline]
     fn not_assign(&mut self) {
         for i in 0..N {
             self[i].not_assign();
         }
-    }
-    #[inline]
-    fn mux(self, other: &Self, select: &Self) -> Self {
-        array::from_fn(|i| self[i].mux(&other[i], &select[i]))
     }
     #[inline]
     fn mux_assign(&mut self, other: &Self, select: &Self) {
@@ -600,9 +614,10 @@ impl<const N: usize, T: Sequencial + Bitwise + BitSized + Copy> Sequencial for [
         }
         sum
     }
-
+}
+impl<const N: usize, T: SequencialAssign + BitSized + Copy> SequencialAssign for [T; N] {
     fn shift_left_assign(&mut self, mut n: u32) {
-        if n >= self.bits() {
+        if n >= T::BITS {
             self.fill(unsafe { zeroed() });
             return;
         }
@@ -619,7 +634,11 @@ impl<const N: usize, T: Sequencial + Bitwise + BitSized + Copy> Sequencial for [
             loop {
                 self[i].shift_left_assign(n);
                 if i > array_shift {
-                    self[i].or_assign(&self[i - 1].shift_right(inv_n));
+                    self[i].or_assign(&{
+                        let mut tmp = self[i - 1];
+                        tmp.shift_right_assign(inv_n);
+                        tmp
+                    });
                     i -= 1;
                 } else {
                     break;
@@ -628,7 +647,7 @@ impl<const N: usize, T: Sequencial + Bitwise + BitSized + Copy> Sequencial for [
         }
     }
     fn shift_right_assign(&mut self, mut n: u32) {
-        if n >= self.bits() {
+        if n >= T::BITS {
             self.fill(unsafe { zeroed() });
             return;
         }
@@ -645,7 +664,11 @@ impl<const N: usize, T: Sequencial + Bitwise + BitSized + Copy> Sequencial for [
             loop {
                 self[i].shift_right_assign(n);
                 if i < array_shift {
-                    self[i].or_assign(&self[i + 1].shift_left(inv_n));
+                    self[i].or_assign(&{
+                        let mut tmp = self[i + 1];
+                        tmp.shift_left_assign(inv_n);
+                        tmp
+                    });
                     i += 1;
                 } else {
                     break;

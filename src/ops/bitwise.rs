@@ -1,4 +1,4 @@
-pub trait Bitwise: Sized {
+pub trait Bitwise: Sized + BitwiseAssign {
     /// Bitwise AND operation
     /// Truth table:
     /// - `0, 0 -> 0`
@@ -11,13 +11,6 @@ pub trait Bitwise: Sized {
         self.and_assign(other);
         self
     }
-    /// Bitwise in place AND operation
-    /// Truth table:
-    /// - `0, 0 -> 0`
-    /// - `0, 1 -> 0`
-    /// - `1, 0 -> 0`
-    /// - `1, 1 -> 1`
-    fn and_assign(&mut self, other: &Self);
     /// Bitwise NAND operation
     /// Truth table:
     /// - `0, 0 -> 1`
@@ -28,17 +21,6 @@ pub trait Bitwise: Sized {
     #[inline]
     fn nand(self, other: &Self) -> Self {
         self.and(other).not()
-    }
-    /// Bitwise in place NAND operation
-    /// Truth table:
-    /// - `0, 0 -> 1`
-    /// - `0, 1 -> 1`
-    /// - `1, 0 -> 1`
-    /// - `1, 1 -> 0`
-    #[inline]
-    fn nand_assign(&mut self, other: &Self) {
-        self.and_assign(other);
-        self.not_assign();
     }
     /// Bitwise ANDN operation
     /// Truth table:
@@ -54,18 +36,7 @@ pub trait Bitwise: Sized {
     {
         self.and(&other.not())
     }
-    /// Bitwise in place ANDN operation
-    /// Truth table:
-    /// - `0, 0 -> 0`
-    /// - `0, 1 -> 0`
-    /// - `1, 0 -> 1`
-    /// - `1, 1 -> 0`
-    fn andn_assign(&mut self, other: &Self)
-    where
-        Self: Copy,
-    {
-        self.and_assign(&other.not());
-    }
+
     /// Bitwise OR operation
     /// Truth table:
     /// - `0, 0 -> 0`
@@ -78,13 +49,6 @@ pub trait Bitwise: Sized {
         self.or_assign(other);
         self
     }
-    /// Bitwise in place OR operation
-    /// Truth table:
-    /// - `0, 0 -> 0`
-    /// - `0, 1 -> 1`
-    /// - `1, 0 -> 1`
-    /// - `1, 1 -> 1`
-    fn or_assign(&mut self, other: &Self);
     /// Bitwise NOR operation
     /// Truth table:
     /// - `0, 0 -> 1`
@@ -95,17 +59,6 @@ pub trait Bitwise: Sized {
     #[inline]
     fn nor(self, other: &Self) -> Self {
         self.or(other).not()
-    }
-    /// Bitwise in place ORN operation
-    /// Truth table:
-    /// - `0, 0 -> 1`
-    /// - `0, 1 -> 0`
-    /// - `1, 0 -> 1`
-    /// - `1, 1 -> 1`
-    #[inline]
-    fn nor_assign(&mut self, other: &Self) {
-        self.or_assign(other);
-        self.not_assign();
     }
     /// Bitwise ORN operation
     /// Truth table:
@@ -121,19 +74,6 @@ pub trait Bitwise: Sized {
     {
         self.or(&other.not())
     }
-    /// Bitwise in place XOR operation
-    /// Truth table:
-    /// - `0, 0 -> 1`
-    /// - `0, 1 -> 0`
-    /// - `1, 0 -> 1`
-    /// - `1, 1 -> 1`
-    #[inline]
-    fn orn_assign(&mut self, other: &Self)
-    where
-        Self: Copy,
-    {
-        self.or_assign(&other.not());
-    }
     /// Bitwise XOR operation
     /// Truth table:
     /// - `0, 0 -> 0`
@@ -146,13 +86,6 @@ pub trait Bitwise: Sized {
         self.xor_assign(other);
         self
     }
-    /// Bitwise in place XOR operation
-    /// Truth table:
-    /// - `0, 0 -> 0`
-    /// - `0, 1 -> 1`
-    /// - `1, 0 -> 1`
-    /// - `1, 1 -> 0`
-    fn xor_assign(&mut self, other: &Self);
     /// Bitwise XNOR operation
     /// Truth table:
     /// - `0, 0 -> 1`
@@ -164,17 +97,6 @@ pub trait Bitwise: Sized {
     fn xnor(self, other: &Self) -> Self {
         self.xor(other).not()
     }
-    /// Bitwise in place XNOR operation
-    /// Truth table:
-    /// - `0, 0 -> 1`
-    /// - `0, 1 -> 0`
-    /// - `1, 0 -> 0`
-    /// - `1, 1 -> 1`
-    #[inline]
-    fn xnor_assign(&mut self, other: &Self) {
-        self.xor_assign(other);
-        self.not_assign();
-    }
     /// Bitwise NOT operation
     /// Truth table:
     /// - `0 -> 1`
@@ -185,11 +107,6 @@ pub trait Bitwise: Sized {
         self.not_assign();
         self
     }
-    /// Bitwise in place NOT operation
-    /// Truth table:
-    /// - `0 -> 1`
-    /// - `1 -> 0`
-    fn not_assign(&mut self);
 
     /// Bitwise multiplexer operation
     /// For every bit (n), it will return selfₙ if selectₙ is 0, or otherₙ if selectₙ is 1
@@ -201,6 +118,99 @@ pub trait Bitwise: Sized {
     {
         self.xor(&self.xor(other).and(select))
     }
+}
+pub trait BitwiseAssign {
+    /// Bitwise in place AND operation
+    /// Truth table:
+    /// - `0, 0 -> 0`
+    /// - `0, 1 -> 0`
+    /// - `1, 0 -> 0`
+    /// - `1, 1 -> 1`
+    fn and_assign(&mut self, other: &Self);
+    /// Bitwise in place NAND operation
+    /// Truth table:
+    /// - `0, 0 -> 1`
+    /// - `0, 1 -> 1`
+    /// - `1, 0 -> 1`
+    /// - `1, 1 -> 0`
+    #[inline]
+    fn nand_assign(&mut self, other: &Self) {
+        self.and_assign(other);
+        self.not_assign();
+    }
+    /// Bitwise in place ANDN operation
+    /// Truth table:
+    /// - `0, 0 -> 0`
+    /// - `0, 1 -> 0`
+    /// - `1, 0 -> 1`
+    /// - `1, 1 -> 0`
+    fn andn_assign(&mut self, other: &Self)
+    where
+        Self: Copy,
+    {
+        let mut other = *other;
+        other.not_assign();
+        self.and_assign(&other);
+    }
+    /// Bitwise in place OR operation
+    /// Truth table:
+    /// - `0, 0 -> 0`
+    /// - `0, 1 -> 1`
+    /// - `1, 0 -> 1`
+    /// - `1, 1 -> 1`
+    fn or_assign(&mut self, other: &Self);
+    /// Bitwise in place ORN operation
+    /// Truth table:
+    /// - `0, 0 -> 1`
+    /// - `0, 1 -> 0`
+    /// - `1, 0 -> 1`
+    /// - `1, 1 -> 1`
+    #[inline]
+    fn nor_assign(&mut self, other: &Self) {
+        self.or_assign(other);
+        self.not_assign();
+    }
+    /// Bitwise in place XOR operation
+    /// Truth table:
+    /// - `0, 0 -> 1`
+    /// - `0, 1 -> 0`
+    /// - `1, 0 -> 1`
+    /// - `1, 1 -> 1`
+    #[inline]
+    fn orn_assign(&mut self, other: &Self)
+    where
+        Self: Copy,
+    {
+        let mut other = *other;
+        other.not_assign();
+        self.or_assign(&other);
+    }
+
+    /// Bitwise in place XOR operation
+    /// Truth table:
+    /// - `0, 0 -> 0`
+    /// - `0, 1 -> 1`
+    /// - `1, 0 -> 1`
+    /// - `1, 1 -> 0`
+    fn xor_assign(&mut self, other: &Self);
+    /// Bitwise in place XNOR operation
+    /// Truth table:
+    /// - `0, 0 -> 1`
+    /// - `0, 1 -> 0`
+    /// - `1, 0 -> 0`
+    /// - `1, 1 -> 1`
+    #[inline]
+    fn xnor_assign(&mut self, other: &Self) {
+        self.xor_assign(other);
+        self.not_assign();
+    }
+
+    /// Bitwise in place NOT operation
+    /// Truth table:
+    /// - `0 -> 1`
+    /// - `1 -> 0`
+    fn not_assign(&mut self);
+
     /// Bitwise in place multiplexer operation
     /// For every bit (n), it will set selfₙ to otherₙ if selectₙ is 1
     /// This is equivalent to self = (self & !select) | (other & select);
