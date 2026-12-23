@@ -1,6 +1,6 @@
 mod bitwise;
+mod r#impl;
 mod index;
-mod primitives;
 mod sequencial;
 
 pub use bitwise::{Bitwise, BitwiseAssign};
