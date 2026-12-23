@@ -1,6 +1,9 @@
+use core::{array, mem::zeroed};
+
 use crate::{
     Bit,
     ops::{BitIndex, Bitwise, Sequencial, panic_index_out_of_bounds},
+    sized::BitSized,
 };
 
 macro_rules! impl_integer {
@@ -511,13 +514,10 @@ impl BitIndex for Bit {
     }
 }
 
-impl<T: Bitwise + Copy, const N: usize> Bitwise for [T; N] {
+impl<const N: usize, T: Bitwise + Copy> Bitwise for [T; N] {
     #[inline]
-    fn and(mut self, other: &Self) -> Self {
-        for i in 0..N {
-            self[i] = self[i].and(&other[i]);
-        }
-        self
+    fn and(self, other: &Self) -> Self {
+        array::from_fn(|i| self[i].and(&other[i]))
     }
     #[inline]
     fn and_assign(&mut self, other: &Self) {
@@ -526,11 +526,8 @@ impl<T: Bitwise + Copy, const N: usize> Bitwise for [T; N] {
         }
     }
     #[inline]
-    fn nand(mut self, other: &Self) -> Self {
-        for i in 0..N {
-            self[i] = self[i].nand(&other[i]);
-        }
-        self
+    fn nand(self, other: &Self) -> Self {
+        array::from_fn(|i| self[i].nand(&other[i]))
     }
     #[inline]
     fn nand_assign(&mut self, other: &Self) {
@@ -539,11 +536,8 @@ impl<T: Bitwise + Copy, const N: usize> Bitwise for [T; N] {
         }
     }
     #[inline]
-    fn andn(mut self, other: &Self) -> Self {
-        for i in 0..N {
-            self[i] = self[i].andn(&other[i]);
-        }
-        self
+    fn andn(self, other: &Self) -> Self {
+        array::from_fn(|i| self[i].andn(&other[i]))
     }
     #[inline]
     fn andn_assign(&mut self, other: &Self) {
@@ -552,11 +546,8 @@ impl<T: Bitwise + Copy, const N: usize> Bitwise for [T; N] {
         }
     }
     #[inline]
-    fn or(mut self, other: &Self) -> Self {
-        for i in 0..N {
-            self[i] = self[i].or(&other[i]);
-        }
-        self
+    fn or(self, other: &Self) -> Self {
+        array::from_fn(|i| self[i].or(&other[i]))
     }
     #[inline]
     fn or_assign(&mut self, other: &Self) {
@@ -565,11 +556,8 @@ impl<T: Bitwise + Copy, const N: usize> Bitwise for [T; N] {
         }
     }
     #[inline]
-    fn nor(mut self, other: &Self) -> Self {
-        for i in 0..N {
-            self[i] = self[i].nor(&other[i]);
-        }
-        self
+    fn nor(self, other: &Self) -> Self {
+        array::from_fn(|i| self[i].nor(&other[i]))
     }
     #[inline]
     fn nor_assign(&mut self, other: &Self) {
@@ -578,11 +566,8 @@ impl<T: Bitwise + Copy, const N: usize> Bitwise for [T; N] {
         }
     }
     #[inline]
-    fn orn(mut self, other: &Self) -> Self {
-        for i in 0..N {
-            self[i] = self[i].orn(&other[i]);
-        }
-        self
+    fn orn(self, other: &Self) -> Self {
+        array::from_fn(|i| self[i].orn(&other[i]))
     }
     #[inline]
     fn orn_assign(&mut self, other: &Self) {
@@ -591,11 +576,8 @@ impl<T: Bitwise + Copy, const N: usize> Bitwise for [T; N] {
         }
     }
     #[inline]
-    fn xor(mut self, other: &Self) -> Self {
-        for i in 0..N {
-            self[i] = self[i].xor(&other[i]);
-        }
-        self
+    fn xor(self, other: &Self) -> Self {
+        array::from_fn(|i| self[i].xor(&other[i]))
     }
     #[inline]
     fn xor_assign(&mut self, other: &Self) {
@@ -604,11 +586,8 @@ impl<T: Bitwise + Copy, const N: usize> Bitwise for [T; N] {
         }
     }
     #[inline]
-    fn xnor(mut self, other: &Self) -> Self {
-        for i in 0..N {
-            self[i] = self[i].xnor(&other[i]);
-        }
-        self
+    fn xnor(self, other: &Self) -> Self {
+        array::from_fn(|i| self[i].xnor(&other[i]))
     }
     #[inline]
     fn xnor_assign(&mut self, other: &Self) {
@@ -617,16 +596,249 @@ impl<T: Bitwise + Copy, const N: usize> Bitwise for [T; N] {
         }
     }
     #[inline]
-    fn not(mut self) -> Self {
-        for i in 0..N {
-            self[i] = self[i].not();
-        }
-        self
+    fn not(self) -> Self {
+        array::from_fn(|i| self[i].not())
     }
     #[inline]
     fn not_assign(&mut self) {
         for i in 0..N {
             self[i].not_assign();
         }
+    }
+    #[inline]
+    fn mux(self, other: &Self, select: &Self) -> Self {
+        array::from_fn(|i| self[i].mux(&other[i], &select[i]))
+    }
+    #[inline]
+    fn mux_assign(&mut self, other: &Self, select: &Self) {
+        for i in 0..N {
+            self[i].mux_assign(&other[i], &select[i]);
+        }
+    }
+}
+/// Function to use slice::reverse instead of Sequencial::reverse, in generic implementation
+#[inline(always)]
+const fn reverse_array<T>(array: &mut [T]) {
+    array.reverse();
+}
+/// Function to use slice::rotate_left instead of Sequencial::rotate_left, in generic implementation
+#[inline(always)]
+const fn rotate_array_left<T>(array: &mut [T], n: u32) {
+    array.rotate_left(n as usize);
+}
+/// Function to use slice::rotate_right instead of Sequencial::rotate_right, in generic implementation
+#[inline(always)]
+const fn rotate_array_right<T>(array: &mut [T], n: u32) {
+    array.rotate_right(n as usize);
+}
+impl<const N: usize> Sequencial for [u8; N] {
+    #[inline(always)]
+    fn bits(&self) -> u32 {
+        u8::BITS.strict_mul(N as u32)
+    }
+
+    #[inline]
+    fn leading_zeros(&self) -> u32 {
+        let mut n = 0;
+        for &val in self {
+            let current = val.leading_zeros();
+            n += current;
+            if current < u8::BITS {
+                break;
+            }
+        }
+        n
+    }
+    #[inline]
+    fn leading_ones(&self) -> u32 {
+        let mut n = 0;
+        for &val in self {
+            let current = val.leading_ones();
+            n += current;
+            if current < u8::BITS {
+                break;
+            }
+        }
+        n
+    }
+    #[inline]
+    fn trailing_zeros(&self) -> u32 {
+        let mut n = 0;
+        for &val in self.iter().rev() {
+            let current = val.trailing_zeros();
+            n += current;
+            if current < u8::BITS {
+                break;
+            }
+        }
+        n
+    }
+    #[inline]
+    fn trailing_ones(&self) -> u32 {
+        let mut n = 0;
+        for &val in self.iter().rev() {
+            let current = val.trailing_ones();
+            n += current;
+            if current < u8::BITS {
+                break;
+            }
+        }
+        n
+    }
+    #[inline(always)]
+    fn bit_width(&self) -> u32 {
+        u8::BITS - self.leading_zeros()
+    }
+    #[inline(always)]
+    fn count_zeros(&self) -> u32 {
+        // Count zeros uses count ones under the hood, so this is faster for arrays
+        self.bits() - self.count_ones()
+    }
+    #[inline]
+    fn count_ones(&self) -> u32 {
+        let mut sum = 0;
+        for val in self {
+            sum += val.count_ones();
+        }
+        sum
+    }
+
+    #[inline(always)]
+    fn shift_left(mut self, n: u32) -> Self {
+        self.shift_left_assign(n);
+        self
+    }
+    fn shift_left_assign(&mut self, mut n: u32) {
+        if n >= self.bits() {
+            self.fill(unsafe { zeroed() });
+            return;
+        }
+
+        let array_shift = (n / u8::BITS) as usize;
+        if array_shift > 0 {
+            self.copy_within(..(N - array_shift), array_shift);
+            self[..array_shift].fill(unsafe { zeroed() });
+            n %= u8::BITS;
+        }
+        if n > 0 {
+            let inv_n = u8::BITS - n;
+            let mut i = N - 1;
+            loop {
+                self[i].shift_left_assign(n);
+                if i > array_shift {
+                    self[i].or_assign(&self[i - 1].shift_right(inv_n));
+                    i -= 1;
+                } else {
+                    break;
+                }
+            }
+        }
+    }
+    #[inline(always)]
+    fn shift_right(mut self, n: u32) -> Self {
+        self.shift_right_assign(n);
+        self
+    }
+    fn shift_right_assign(&mut self, mut n: u32) {
+        if n >= self.bits() {
+            self.fill(unsafe { zeroed() });
+            return;
+        }
+
+        let array_shift = (n / u8::BITS) as usize;
+        if array_shift > 0 {
+            self.copy_within(array_shift.., 0);
+            self[(N - array_shift)..].fill(unsafe { zeroed() });
+            n %= u8::BITS;
+        }
+        if n > 0 {
+            let inv_n = u8::BITS - n;
+            let mut i = 0;
+            loop {
+                self[i].shift_right_assign(n);
+                if i < array_shift {
+                    self[i].or_assign(&self[i + 1].shift_left(inv_n));
+                    i += 1;
+                } else {
+                    break;
+                }
+            }
+        }
+    }
+    #[inline(always)]
+    fn rotate_left(mut self, n: u32) -> Self {
+        self.rotate_left_assign(n);
+        self
+    }
+    fn rotate_left_assign(&mut self, mut n: u32) {
+        if n >= u8::BITS {
+            rotate_array_left(self, n / u8::BITS);
+            n %= u8::BITS;
+        }
+        if n > 0 {
+            if let Some(last) = self.last() {
+                let inv_n = u8::BITS - n;
+                let mut last = *last;
+                self.iter_mut().for_each(|val| {
+                    last.shift_right_assign(inv_n);
+                    let new = *val;
+                    val.shift_left_assign(n);
+                    val.or_assign(&last);
+                    last = new;
+                });
+            }
+        }
+    }
+    #[inline(always)]
+    fn rotate_right(mut self, n: u32) -> Self {
+        self.rotate_right_assign(n);
+        self
+    }
+    fn rotate_right_assign(&mut self, mut n: u32) {
+        if n >= u8::BITS {
+            rotate_array_right(self, n / u8::BITS);
+            n %= u8::BITS;
+        }
+        if n > 0 {
+            if let Some(last) = self.first() {
+                let inv_n = u8::BITS - n;
+                let mut last = *last;
+                self.iter_mut().rev().for_each(|val| {
+                    last.shift_left_assign(inv_n);
+                    let new = *val;
+                    val.shift_right_assign(n);
+                    val.or_assign(&last);
+                    last = new;
+                });
+            }
+        }
+    }
+    #[inline(always)]
+    fn reverse(mut self) -> Self {
+        self.reverse_assign();
+        self
+    }
+    #[inline]
+    fn reverse_assign(&mut self) {
+        self.iter_mut().for_each(|val| val.reverse_assign());
+        reverse_array(self);
+    }
+}
+impl<const N: usize, T: BitIndex + BitSized + Copy> BitIndex for [T; N] {
+    #[inline]
+    fn read_bit(&self, index: u32) -> Bit {
+        T::read_bit(&self[(index / T::BITS) as usize], index % T::BITS)
+    }
+    #[inline]
+    fn write_bit(&mut self, index: u32, bit: Bit) {
+        T::write_bit(&mut self[(index / T::BITS) as usize], index % u8::BITS, bit);
+    }
+    #[inline]
+    fn set_bit(&mut self, index: u32) {
+        T::set_bit(&mut self[(index / T::BITS) as usize], index % T::BITS);
+    }
+    #[inline]
+    fn unset_bit(&mut self, index: u32) {
+        T::unset_bit(&mut self[(index / T::BITS) as usize], index % T::BITS);
     }
 }
