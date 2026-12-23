@@ -631,10 +631,10 @@ const fn rotate_array_left<T>(array: &mut [T], n: u32) {
 const fn rotate_array_right<T>(array: &mut [T], n: u32) {
     array.rotate_right(n as usize);
 }
-impl<const N: usize> Sequencial for [u8; N] {
+impl<const N: usize, T: Sequencial + Bitwise + BitSized + Copy> Sequencial for [T; N] {
     #[inline(always)]
     fn bits(&self) -> u32 {
-        u8::BITS.strict_mul(N as u32)
+        T::BITS.strict_mul(N as u32)
     }
 
     #[inline]
@@ -643,7 +643,7 @@ impl<const N: usize> Sequencial for [u8; N] {
         for &val in self {
             let current = val.leading_zeros();
             n += current;
-            if current < u8::BITS {
+            if current < T::BITS {
                 break;
             }
         }
@@ -655,7 +655,7 @@ impl<const N: usize> Sequencial for [u8; N] {
         for &val in self {
             let current = val.leading_ones();
             n += current;
-            if current < u8::BITS {
+            if current < T::BITS {
                 break;
             }
         }
@@ -667,7 +667,7 @@ impl<const N: usize> Sequencial for [u8; N] {
         for &val in self.iter().rev() {
             let current = val.trailing_zeros();
             n += current;
-            if current < u8::BITS {
+            if current < T::BITS {
                 break;
             }
         }
@@ -679,7 +679,7 @@ impl<const N: usize> Sequencial for [u8; N] {
         for &val in self.iter().rev() {
             let current = val.trailing_ones();
             n += current;
-            if current < u8::BITS {
+            if current < T::BITS {
                 break;
             }
         }
@@ -687,7 +687,7 @@ impl<const N: usize> Sequencial for [u8; N] {
     }
     #[inline(always)]
     fn bit_width(&self) -> u32 {
-        u8::BITS - self.leading_zeros()
+        T::BITS - self.leading_zeros()
     }
     #[inline(always)]
     fn count_zeros(&self) -> u32 {
@@ -714,14 +714,14 @@ impl<const N: usize> Sequencial for [u8; N] {
             return;
         }
 
-        let array_shift = (n / u8::BITS) as usize;
+        let array_shift = (n / T::BITS) as usize;
         if array_shift > 0 {
             self.copy_within(..(N - array_shift), array_shift);
             self[..array_shift].fill(unsafe { zeroed() });
-            n %= u8::BITS;
+            n %= T::BITS;
         }
         if n > 0 {
-            let inv_n = u8::BITS - n;
+            let inv_n = T::BITS - n;
             let mut i = N - 1;
             loop {
                 self[i].shift_left_assign(n);
@@ -745,14 +745,14 @@ impl<const N: usize> Sequencial for [u8; N] {
             return;
         }
 
-        let array_shift = (n / u8::BITS) as usize;
+        let array_shift = (n / T::BITS) as usize;
         if array_shift > 0 {
             self.copy_within(array_shift.., 0);
             self[(N - array_shift)..].fill(unsafe { zeroed() });
-            n %= u8::BITS;
+            n %= T::BITS;
         }
         if n > 0 {
-            let inv_n = u8::BITS - n;
+            let inv_n = T::BITS - n;
             let mut i = 0;
             loop {
                 self[i].shift_right_assign(n);
@@ -771,13 +771,13 @@ impl<const N: usize> Sequencial for [u8; N] {
         self
     }
     fn rotate_left_assign(&mut self, mut n: u32) {
-        if n >= u8::BITS {
-            rotate_array_left(self, n / u8::BITS);
-            n %= u8::BITS;
+        if n >= T::BITS {
+            rotate_array_left(self, n / T::BITS);
+            n %= T::BITS;
         }
         if n > 0 {
             if let Some(last) = self.last() {
-                let inv_n = u8::BITS - n;
+                let inv_n = T::BITS - n;
                 let mut last = *last;
                 self.iter_mut().for_each(|val| {
                     last.shift_right_assign(inv_n);
@@ -795,13 +795,13 @@ impl<const N: usize> Sequencial for [u8; N] {
         self
     }
     fn rotate_right_assign(&mut self, mut n: u32) {
-        if n >= u8::BITS {
-            rotate_array_right(self, n / u8::BITS);
-            n %= u8::BITS;
+        if n >= T::BITS {
+            rotate_array_right(self, n / T::BITS);
+            n %= T::BITS;
         }
         if n > 0 {
             if let Some(last) = self.first() {
-                let inv_n = u8::BITS - n;
+                let inv_n = T::BITS - n;
                 let mut last = *last;
                 self.iter_mut().rev().for_each(|val| {
                     last.shift_left_assign(inv_n);
@@ -831,7 +831,7 @@ impl<const N: usize, T: BitIndex + BitSized + Copy> BitIndex for [T; N] {
     }
     #[inline]
     fn write_bit(&mut self, index: u32, bit: Bit) {
-        T::write_bit(&mut self[(index / T::BITS) as usize], index % u8::BITS, bit);
+        T::write_bit(&mut self[(index / T::BITS) as usize], index % T::BITS, bit);
     }
     #[inline]
     fn set_bit(&mut self, index: u32) {
