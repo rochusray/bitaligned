@@ -4,9 +4,9 @@ pub trait Bitwise: Sized + BitwiseAssign {
     /// Returns a new instance of Self, with all bits set to zero
     /// Example:
     /// ```
-    /// use crate::ops::Bitwise;
+    /// use bitaligned::ops::Bitwise;
     ///
-    /// let zero = u8::new_zero();
+    /// let zero = u8::new_zeros();
     /// assert_eq!(zero, 0b00000000);
     /// ```
     #[must_use]
@@ -17,10 +17,10 @@ pub trait Bitwise: Sized + BitwiseAssign {
     /// Returns a new instance of Self, with all bits set to one
     /// Example:
     /// ```
-    /// use crate::ops::Bitwise;
+    /// use bitaligned::ops::Bitwise;
     ///
-    /// let one = u8::new_one();
-    /// assert_eq!(zero, 0b11111111);
+    /// let one = u8::new_ones();
+    /// assert_eq!(one, 0b11111111);
     /// ```
     #[must_use]
     #[inline(always)]
@@ -30,10 +30,10 @@ pub trait Bitwise: Sized + BitwiseAssign {
     /// Returns a new instance of Self, with all bits set to the value of bit
     /// Example:
     /// ```
-    /// use crate::{Bit, ops::Bitwise};
+    /// use bitaligned::{Bit, ops::Bitwise};
     ///
-    /// let zero = u8::new_splat(Bit::ZERO);
-    /// let one = u8::new_splat(Bit::ONE);
+    /// let zero = u8::new_splat_bit(Bit::ZERO);
+    /// let one = u8::new_splat_bit(Bit::ONE);
     /// assert_eq!(zero, 0b00000000);
     /// assert_eq!(one, 0b11111111);
     /// ```
