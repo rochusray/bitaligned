@@ -1,169 +1,64 @@
-use crate::{
-    ops::{BitIndex, Bitwise, Sequencial},
-    sized::BitSized,
-};
+use crate::words::{Word, Word8, Word16, Word32, Word64, Word128, Word256, Word512};
 
 #[doc(hidden)]
 pub trait AsWords {
-    type Iter: IntoIterator<Item: AsWords + Copy + BitSized + Bitwise + BitIndex + Sequencial>;
-    type IterU8: IntoIterator<Item = u8>;
-    type IterU16: IntoIterator<Item = u16>;
-    type IterU32: IntoIterator<Item = u32>;
-    type IterU64: IntoIterator<Item = u64>;
-    type IterU128: IntoIterator<Item = u128>;
+    #[allow(private_bounds)]
+    type Iter: IntoIterator<Item: Word>;
+    type Iter8: IntoIterator<Item = Word8>;
+    type Iter16: IntoIterator<Item = Word16>;
+    type Iter32: IntoIterator<Item = Word32>;
+    type Iter64: IntoIterator<Item = Word64>;
+    type Iter128: IntoIterator<Item = Word128>;
+    type Iter256: IntoIterator<Item = Word256>;
+    type Iter512: IntoIterator<Item = Word512>;
 
     #[must_use]
     #[doc(hidden)]
-    fn as_primitive(self) -> Self::Iter;
+    fn into_words(self) -> Self::Iter;
     #[must_use]
     #[doc(hidden)]
-    fn as_primitive_8(self) -> Self::IterU8;
+    fn into_words_8(self) -> Self::Iter8;
     #[must_use]
     #[doc(hidden)]
-    fn as_primitive_16(self) -> Self::IterU16;
+    fn into_words_16(self) -> Self::Iter16;
     #[must_use]
     #[doc(hidden)]
-    fn as_primitive_32(self) -> Self::IterU32;
+    fn into_words_32(self) -> Self::Iter32;
     #[must_use]
     #[doc(hidden)]
-    fn as_primitive_64(self) -> Self::IterU64;
+    fn into_words_64(self) -> Self::Iter64;
     #[must_use]
     #[doc(hidden)]
-    fn as_primitive_128(self) -> Self::IterU128;
+    fn into_words_128(self) -> Self::Iter128;
+    #[must_use]
+    #[doc(hidden)]
+    fn into_words_256(self) -> Self::Iter256;
+    #[must_use]
+    #[doc(hidden)]
+    fn into_words_512(self) -> Self::Iter512;
 
     #[must_use]
     #[doc(hidden)]
-    fn from_primitive(primitive: Self::Iter) -> Self;
+    fn from_words(primitive: Self::Iter) -> Self;
     #[must_use]
     #[doc(hidden)]
-    fn from_primitive_8(primitive: Self::IterU8) -> Self;
+    fn from_words_8(primitive: Self::Iter8) -> Self;
     #[must_use]
     #[doc(hidden)]
-    fn from_primitive_16(primitive: Self::IterU16) -> Self;
+    fn from_words_16(primitive: Self::Iter16) -> Self;
     #[must_use]
     #[doc(hidden)]
-    fn from_primitive_32(primitive: Self::IterU32) -> Self;
+    fn from_words_32(primitive: Self::Iter32) -> Self;
     #[must_use]
     #[doc(hidden)]
-    fn from_primitive_64(primitive: Self::IterU64) -> Self;
+    fn from_words_64(primitive: Self::Iter64) -> Self;
     #[must_use]
     #[doc(hidden)]
-    fn from_primitive_128(primitive: Self::IterU128) -> Self;
-}
-
-impl AsWords for i8 {
-    type Iter = [u8; 1];
-    type IterU8 = [u8; 1];
-    type IterU16 = [u16; 1];
-    type IterU32 = [u32; 1];
-    type IterU64 = [u64; 1];
-    type IterU128 = [u128; 1];
-
-    #[inline(always)]
-    fn as_primitive(self) -> Self::Iter {
-        u8::as_primitive(self as u8)
-    }
-    #[inline(always)]
-    fn as_primitive_8(self) -> Self::IterU8 {
-        u8::as_primitive_8(self as u8)
-    }
-    #[inline(always)]
-    fn as_primitive_16(self) -> Self::IterU16 {
-        u8::as_primitive_16(self as u8)
-    }
-    #[inline(always)]
-    fn as_primitive_32(self) -> Self::IterU32 {
-        u8::as_primitive_32(self as u8)
-    }
-    #[inline(always)]
-    fn as_primitive_64(self) -> Self::IterU64 {
-        u8::as_primitive_64(self as u8)
-    }
-    #[inline(always)]
-    fn as_primitive_128(self) -> Self::IterU128 {
-        u8::as_primitive_128(self as u8)
-    }
-
-    #[inline(always)]
-    fn from_primitive(primitive: Self::Iter) -> Self {
-        u8::from_primitive(primitive) as i8
-    }
-    #[inline(always)]
-    fn from_primitive_8(primitive: Self::IterU8) -> Self {
-        u8::from_primitive_8(primitive) as i8
-    }
-    #[inline(always)]
-    fn from_primitive_16(primitive: Self::IterU16) -> Self {
-        u8::from_primitive_16(primitive) as i8
-    }
-    #[inline(always)]
-    fn from_primitive_32(primitive: Self::IterU32) -> Self {
-        u8::from_primitive_32(primitive) as i8
-    }
-    #[inline(always)]
-    fn from_primitive_64(primitive: Self::IterU64) -> Self {
-        u8::from_primitive_64(primitive) as i8
-    }
-    #[inline(always)]
-    fn from_primitive_128(primitive: Self::IterU128) -> Self {
-        u8::from_primitive_128(primitive) as i8
-    }
-}
-impl AsWords for u8 {
-    type Iter = [u8; 1];
-    type IterU8 = [u8; 1];
-    type IterU16 = [u16; 1];
-    type IterU32 = [u32; 1];
-    type IterU64 = [u64; 1];
-    type IterU128 = [u128; 1];
-
-    #[inline(always)]
-    fn as_primitive(self) -> Self::Iter {
-        [self]
-    }
-    #[inline(always)]
-    fn as_primitive_8(self) -> Self::IterU8 {
-        [self]
-    }
-    #[inline(always)]
-    fn as_primitive_16(self) -> Self::IterU16 {
-        [self as u16]
-    }
-    #[inline(always)]
-    fn as_primitive_32(self) -> Self::IterU32 {
-        [self as u32]
-    }
-    #[inline(always)]
-    fn as_primitive_64(self) -> Self::IterU64 {
-        [self as u64]
-    }
-    #[inline(always)]
-    fn as_primitive_128(self) -> Self::IterU128 {
-        [self as u128]
-    }
-
-    #[inline(always)]
-    fn from_primitive(primitive: Self::Iter) -> Self {
-        primitive[0]
-    }
-    #[inline(always)]
-    fn from_primitive_8(primitive: Self::IterU8) -> Self {
-        primitive[0]
-    }
-    #[inline(always)]
-    fn from_primitive_16(primitive: Self::IterU16) -> Self {
-        primitive[0] as u8
-    }
-    #[inline(always)]
-    fn from_primitive_32(primitive: Self::IterU32) -> Self {
-        primitive[0] as u8
-    }
-    #[inline(always)]
-    fn from_primitive_64(primitive: Self::IterU64) -> Self {
-        primitive[0] as u8
-    }
-    #[inline(always)]
-    fn from_primitive_128(primitive: Self::IterU128) -> Self {
-        primitive[0] as u8
-    }
+    fn from_words_128(primitive: Self::Iter128) -> Self;
+    #[must_use]
+    #[doc(hidden)]
+    fn from_words_256(primitive: Self::Iter256) -> Self;
+    #[must_use]
+    #[doc(hidden)]
+    fn from_words_512(primitive: Self::Iter512) -> Self;
 }

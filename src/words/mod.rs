@@ -14,7 +14,6 @@ pub type Word64 = u64;
 pub type Word128 = u128;
 pub type Word256 = [WordNative; 256 / 8 / size_of::<WordNative>()];
 pub type Word512 = [WordNative; 512 / 8 / size_of::<WordNative>()];
-pub type Word1024 = [WordNative; 1024 / 8 / size_of::<WordNative>()];
 
 #[cfg(target_pointer_width = "16")]
 pub type WordNative = Word16;
@@ -33,7 +32,6 @@ impl Word for Word64 {}
 impl Word for Word128 {}
 impl Word for Word256 {}
 impl Word for Word512 {}
-impl Word for Word1024 {}
 
 #[test]
 fn test_word_8() {
@@ -62,8 +60,4 @@ fn test_word_256() {
 #[test]
 fn test_word_512() {
     assert_eq!(size_of::<Word512>() * 8, 512);
-}
-#[test]
-fn test_word_1024() {
-    assert_eq!(size_of::<Word1024>() * 8, 1024);
 }
