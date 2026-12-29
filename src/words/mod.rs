@@ -24,7 +24,7 @@ pub type WordNative = Word64;
 
 pub type WordSIMD = WordNative;
 
-trait Word: Clone + AsBits + Bitwise + BitIndex + Sequencial + BitSized {}
+trait Word: Clone + AsBits + Bitwise + BitIndex + Sequencial + BitSized + AsWords {}
 impl Word for Word8 {}
 impl Word for Word16 {}
 impl Word for Word32 {}
@@ -60,4 +60,8 @@ fn test_word_256() {
 #[test]
 fn test_word_512() {
     assert_eq!(size_of::<Word512>() * 8, 512);
+}
+#[test]
+fn test_word_native() {
+    assert_eq!(size_of::<WordNative>(), size_of::<usize>());
 }
