@@ -7,7 +7,7 @@ pub trait Bitwise: Sized + BitwiseAssign {
     /// use crate::ops::Bitwise;
     ///
     /// let zero = u8::new_zero();
-    /// assert_eq(zero, 0b00000000);
+    /// assert_eq!(zero, 0b00000000);
     /// ```
     #[must_use]
     #[inline(always)]
@@ -20,7 +20,7 @@ pub trait Bitwise: Sized + BitwiseAssign {
     /// use crate::ops::Bitwise;
     ///
     /// let one = u8::new_one();
-    /// assert_eq(zero, 0b11111111);
+    /// assert_eq!(zero, 0b11111111);
     /// ```
     #[must_use]
     #[inline(always)]
@@ -34,8 +34,8 @@ pub trait Bitwise: Sized + BitwiseAssign {
     ///
     /// let zero = u8::new_splat(Bit::ZERO);
     /// let one = u8::new_splat(Bit::ONE);
-    /// assert_eq(zero, 0b00000000);
-    /// assert_eq(one, 0b11111111);
+    /// assert_eq!(zero, 0b00000000);
+    /// assert_eq!(one, 0b11111111);
     /// ```
     #[must_use]
     #[inline]
