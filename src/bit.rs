@@ -28,12 +28,9 @@ impl Bit {
         !self.bit
     }
 
+    #[inline(always)]
     pub fn splat<T: Bitwise>(self) -> T {
-        if self.is_1() {
-            T::not(unsafe { core::mem::zeroed() })
-        } else {
-            unsafe { core::mem::zeroed() }
-        }
+        T::new_splat_bit(self)
     }
 
     #[inline]

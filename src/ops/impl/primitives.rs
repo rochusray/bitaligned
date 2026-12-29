@@ -10,6 +10,19 @@ macro_rules! impl_integer {
     ($ty:ident, $uty:ident) => {
         impl Bitwise for $ty {
             #[inline(always)]
+            fn new_zeros() -> Self {
+                0
+            }
+            #[inline(always)]
+            fn new_ones() -> Self {
+                !0
+            }
+            #[inline(always)]
+            fn new_splat_bit(bit: Bit) -> Self {
+                Self::new_ones() * <Bit as Into<Self>>::into(bit)
+            }
+
+            #[inline(always)]
             fn and(self, other: &Self) -> Self {
                 self & *other
             }
@@ -27,6 +40,19 @@ macro_rules! impl_integer {
             }
         }
         impl BitwiseAssign for $ty {
+            #[inline(always)]
+            fn assign_zeros(&mut self) {
+                *self = 0;
+            }
+            #[inline(always)]
+            fn assign_ones(&mut self) {
+                *self = !0;
+            }
+            #[inline(always)]
+            fn assign_splat_bit(&mut self, bit: Bit) {
+                *self *= <Bit as Into<Self>>::into(bit);
+            }
+
             #[inline(always)]
             fn and_assign(&mut self, other: &Self) {
                 *self &= *other;
@@ -174,6 +200,19 @@ impl_integer!(usize, usize);
 
 impl Bitwise for bool {
     #[inline(always)]
+    fn new_zeros() -> Self {
+        false
+    }
+    #[inline(always)]
+    fn new_ones() -> Self {
+        true
+    }
+    #[inline(always)]
+    fn new_splat_bit(bit: Bit) -> Self {
+        bit.is_1()
+    }
+
+    #[inline(always)]
     fn and(self, other: &Self) -> Self {
         self & *other
     }
@@ -196,6 +235,19 @@ impl Bitwise for bool {
     }
 }
 impl BitwiseAssign for bool {
+    #[inline(always)]
+    fn assign_zeros(&mut self) {
+        *self = false;
+    }
+    #[inline(always)]
+    fn assign_ones(&mut self) {
+        *self = true;
+    }
+    #[inline(always)]
+    fn assign_splat_bit(&mut self, bit: Bit) {
+        *self = bit.is_1();
+    }
+
     #[inline(always)]
     fn and_assign(&mut self, other: &Self) {
         *self &= *other;
@@ -315,6 +367,19 @@ impl BitIndex for bool {
 
 impl Bitwise for Bit {
     #[inline(always)]
+    fn new_zeros() -> Self {
+        Self::ZERO
+    }
+    #[inline(always)]
+    fn new_ones() -> Self {
+        Self::ONE
+    }
+    #[inline(always)]
+    fn new_splat_bit(bit: Bit) -> Self {
+        bit
+    }
+
+    #[inline(always)]
     fn and(self, other: &Self) -> Self {
         self & *other
     }
@@ -337,6 +402,19 @@ impl Bitwise for Bit {
     }
 }
 impl BitwiseAssign for Bit {
+    #[inline(always)]
+    fn assign_zeros(&mut self) {
+        *self = Bit::ZERO;
+    }
+    #[inline(always)]
+    fn assign_ones(&mut self) {
+        *self = Bit::ONE;
+    }
+    #[inline(always)]
+    fn assign_splat_bit(&mut self, bit: Bit) {
+        *self = bit;
+    }
+
     #[inline(always)]
     fn and_assign(&mut self, other: &Self) {
         *self &= *other;

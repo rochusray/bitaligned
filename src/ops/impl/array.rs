@@ -50,6 +50,11 @@ impl<const N: usize, T: Bitwise + Copy> Bitwise for [T; N] {
     }
 }
 impl<const N: usize, T: BitwiseAssign + Copy> BitwiseAssign for [T; N] {
+    #[inline(always)]
+    fn assign_zeros(&mut self) {
+        *self = unsafe { core::mem::zeroed() };
+    }
+
     #[inline]
     fn and_assign(&mut self, other: &Self) {
         for i in 0..N {

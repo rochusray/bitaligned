@@ -21,6 +21,17 @@ const fn rotate_array_right<T>(array: &mut [T], n: u32) {
     array.rotate_right(n as usize);
 }
 impl<T: BitwiseAssign + Copy> BitwiseAssign for [T] {
+    fn assign_zeros(&mut self) {
+        let mut zero: T = unsafe { core::mem::MaybeUninit::uninit().assume_init() };
+        zero.assign_zeros();
+        self.fill(zero);
+    }
+    fn assign_ones(&mut self) {
+        let mut one: T = unsafe { core::mem::MaybeUninit::uninit().assume_init() };
+        one.assign_ones();
+        self.fill(one);
+    }
+
     fn and_assign(&mut self, other: &Self) {
         let mut len: usize = self.len();
         if self.len() > other.len() {
