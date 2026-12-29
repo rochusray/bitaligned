@@ -1,3 +1,6 @@
+mod as_words;
+pub use as_words::AsWords;
+
 use crate::{
     bits::AsBits,
     ops::{BitIndex, Bitwise, Sequencial},
