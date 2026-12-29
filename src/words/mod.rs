@@ -9,9 +9,9 @@ pub type Word16 = u16;
 pub type Word32 = u32;
 pub type Word64 = u64;
 pub type Word128 = u128;
-pub type Word256 = [WordNative; 2];
-pub type Word512 = [WordNative; 2];
-pub type Word1024 = [WordNative; size_of::<WordNative>()];
+pub type Word256 = [WordNative; 256 / 8 / size_of::<WordNative>()];
+pub type Word512 = [WordNative; 512 / 8 / size_of::<WordNative>()];
+pub type Word1024 = [WordNative; 1024 / 8 / size_of::<WordNative>()];
 
 #[cfg(target_pointer_width = "16")]
 pub type WordNative = Word16;
@@ -22,7 +22,7 @@ pub type WordNative = Word64;
 
 pub type WordSIMD = WordNative;
 
-trait Word: AsBits + Bitwise + BitIndex + Sequencial + BitSized {}
+trait Word: Clone + AsBits + Bitwise + BitIndex + Sequencial + BitSized {}
 impl Word for Word8 {}
 impl Word for Word16 {}
 impl Word for Word32 {}
