@@ -10,6 +10,12 @@ impl BitSized for bool {
 impl BitSized for Bit {
     const BITS: u32 = 1;
 }
+impl BitSized for i8 {
+    const BITS: u32 = 8;
+}
+impl BitSized for u8 {
+    const BITS: u32 = 8;
+}
 impl BitSized for i16 {
     const BITS: u32 = 16;
 }
